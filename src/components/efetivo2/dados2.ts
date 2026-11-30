@@ -130,6 +130,31 @@ export function resumoPorContrato(dados: Dados2): ResumoContrato[] {
     .sort((a, b) => b.pessoaDias - a.pessoaDias);
 }
 
+export type PontoPeriodo = { rotulo: string; pessoaDias: number };
+
+function chaveSemanaDe(dia: string): string {
+  const d = new Date(`${dia}T00:00:00.000Z`);
+  const inicioAno = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const diasDesde = Math.floor((d.getTime() - inicioAno.getTime()) / 86400000);
+  const semana = Math.floor(diasDesde / 7) + 1;
+  return `${d.getUTCFullYear()}-S${String(semana).padStart(2, "0")}`;
+}
+const chaveMesDe = (dia: string) => dia.slice(0, 7);
+
+/** Pessoa-dias por período (semana ou mês), pro dashboard comparar ao longo do tempo. */
+function resumoPorPeriodo(dados: Dados2, chaveDoPeriodo: (dia: string) => string): PontoPeriodo[] {
+  const porChave = new Map<string, number>();
+  for (const o of dados.ocupacoes) {
+    for (const d of diasDaOcupacao(o, dados.periodo.de, dados.periodo.ate)) {
+      const chave = chaveDoPeriodo(d);
+      porChave.set(chave, (porChave.get(chave) ?? 0) + 1);
+    }
+  }
+  return [...porChave.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([rotulo, pessoaDias]) => ({ rotulo, pessoaDias }));
+}
+export const resumoPorSemana = (dados: Dados2) => resumoPorPeriodo(dados, chaveSemanaDe);
+export const resumoPorMes = (dados: Dados2) => resumoPorPeriodo(dados, chaveMesDe);
+
 export type ResumoPessoa = { pessoaId: string; nome: string; contratos: { contrato: string; dias: number }[]; diasTotal: number };
 
 /** Visão micro (comparativo): um resumo por pessoa, com os contratos em que ela esteve no período. */
