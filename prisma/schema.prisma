@@ -262,3 +262,74 @@ model EfetivoVeiculoUso {
   @@unique([veiculoId, equipeId])
   @@index([equipeId])
 }
+
+// ================================================================================
+// MODELO SIMPLIFICADO (novo): substitui Equipe/Vaga/Campanha/Alocacao/Movimentos
+// acima. Pedido do Joao em 29/11, a partir do que o Samuel pediu: 1 tela de
+// visualizacao (macro contrato -> micro pessoa/dia) + dashboards + 1 tela de
+// cadastro de pessoas/vagas, atualizadas por importacao repetida da planilha
+// semanal do Samuel (nao e mais "carga inicial unica" como o modelo acima).
+// Os modelos antigos ficam ate a nova tela ser validada; so depois saem.
+// ================================================================================
+
+model Pessoa {
+  id        String   @id @default(cuid())
+  nome      String
+  empresa   String? // Consominas | Coopermoura/MRN... (de onde a planilha trouxe por ultimo)
+  criadoEm  DateTime @default(now())
+
+  ocupacoes VagaOcupacao[]
+
+  @@index([nome])
+}
+
+// Uma posicao (slot) que existe independente de quem ocupa. Sem pessoa atual = vaga aberta.
+model Vaga {
+  id           String   @id @default(cuid())
+  contrato     String // "3686 PNM", "3748", "3687 LT"...
+  equipe       String // nome da equipe/frente na planilha, ex: "FLANCO NORTE - EQUIPE 01"
+  atividade    String // Resgate | Afugentamento | Flora | Apoio...
+  cargo        String
+  empresa      String // Consominas | Coopermoura/MRN...
+  nivel        String?
+  veiculoRef   String? // texto livre da planilha (ex. "GSA - 31"); sem gestao de frota aqui
+  status       String   @default("Vigente")
+  ativa        Boolean  @default(true) // false = nao apareceu mais na ultima importacao (encerrada)
+  observacao   String?
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  ocupacoes VagaOcupacao[]
+
+  @@index([contrato])
+  @@index([ativa])
+}
+
+// Quem ocupou a vaga, de quando a quando. fim nulo = segue ocupando. E daqui que
+// vem a visao "por dia" (pessoa x contrato x dia) e os dashboards, sem precisar
+// que alguem digite presenca: cada importacao ou ajuste manual fecha o periodo
+// anterior e abre um novo, so quando a pessoa muda.
+model VagaOcupacao {
+  id       String    @id @default(cuid())
+  vagaId   String
+  pessoaId String
+  inicio   DateTime
+  fim      DateTime?
+  origem   String    @default("importacao") // importacao | manual
+
+  vaga   Vaga   @relation(fields: [vagaId], references: [id])
+  pessoa Pessoa @relation(fields: [pessoaId], references: [id])
+
+  @@index([vagaId, inicio])
+  @@index([pessoaId, inicio])
+}
+
+// Cada planilha importada (a sincronizacao e repetida, nao e mais carga unica).
+model Importacao {
+  id             String   @id @default(cuid())
+  arquivo        String
+  dataReferencia DateTime
+  criadoPorNome  String?
+  resumo         Json // contagens e avisos, para conferir depois o que mudou
+  criadoEm       DateTime @default(now())
+}
