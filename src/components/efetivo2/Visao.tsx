@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CabecalhoPagina, Secao, Segmentado, Vazio } from "@/components/efetivos/ui";
-import { diasEntre, ocupacaoAtual, pessoasPorContrato, resumoPorContrato, resumoPorMes, resumoPorPessoa, resumoPorSemana, useDados2, type PontoPeriodo } from "./dados2";
+import { diasEntre, ocupacaoAtual, pessoasPorContrato, resumoPorContrato, resumoPorPessoa, useDados2, type PontoPeriodo } from "./dados2";
+import DashboardInsights from "./Insights";
 import { LinhaVaga } from "./LinhaVaga";
 
 const hoje = () => new Date().toISOString().slice(0, 10);
@@ -41,44 +42,6 @@ function GraficoBarras({ pontos, corClara }: { pontos: PontoPeriodo[]; corClara?
   );
 }
 
-/** Gráfico de linha (tendência ao longo do tempo) com os pontos marcados e o valor em cima de cada um. */
-function GraficoLinha({ pontos, cor }: { pontos: PontoPeriodo[]; cor: string }) {
-  if (pontos.length === 0) return <Vazio titulo="Nada no período" texto="Importe a planilha ou amplie o período." />;
-  const largura = 640;
-  const altura = 200;
-  const margemX = 10;
-  const margemTopo = 28;
-  const margemBase = 24;
-  const maximo = Math.max(...pontos.map((p) => p.pessoaDias), 1);
-  const passo = pontos.length > 1 ? (largura - margemX * 2) / (pontos.length - 1) : 0;
-  const xDe = (i: number) => margemX + i * passo;
-  const yDe = (v: number) => altura - margemBase - (v / maximo) * (altura - margemTopo - margemBase);
-  const linha = pontos.map((p, i) => `${xDe(i)},${yDe(p.pessoaDias)}`).join(" ");
-  const areaFechada = `${margemX},${altura - margemBase} ${linha} ${xDe(pontos.length - 1)},${altura - margemBase}`;
-  const passoRotulo = Math.max(1, Math.ceil(pontos.length / 8));
-  return (
-    <div>
-      <svg viewBox={`0 0 ${largura} ${altura}`} className="w-full" style={{ height: 180 }} preserveAspectRatio="none">
-        <polygon points={areaFechada} fill={cor} opacity={0.08} />
-        <polyline points={linha} fill="none" stroke={cor} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-        {pontos.map((p, i) => (
-          <g key={p.rotulo}>
-            <circle cx={xDe(i)} cy={yDe(p.pessoaDias)} r={3.5} fill={cor} />
-            {(i % passoRotulo === 0 || i === pontos.length - 1) && (
-              <text x={xDe(i)} y={yDe(p.pessoaDias) - 10} fontSize="11" textAnchor="middle" fill="#231F20" fontWeight={600}>
-                {p.pessoaDias}
-              </text>
-            )}
-          </g>
-        ))}
-      </svg>
-      <div className="mt-1 flex justify-between text-[10px] text-gray-400">
-        {pontos.map((p, i) => (i % passoRotulo === 0 || i === pontos.length - 1 ? <span key={p.rotulo}>{p.rotulo}</span> : null))}
-      </div>
-    </div>
-  );
-}
-
 type Aba = "contratos" | "pessoas" | "dashboard";
 
 export default function Visao() {
@@ -91,8 +54,7 @@ export default function Visao() {
 
   const macro = useMemo(() => (dados ? resumoPorContrato(dados) : []), [dados]);
   const comparativoPessoas = useMemo(() => (dados ? resumoPorPessoa(dados) : []), [dados]);
-  const porSemana = useMemo(() => (dados ? resumoPorSemana(dados).slice(-12) : []), [dados]);
-  const porMes = useMemo(() => (dados ? resumoPorMes(dados) : []), [dados]);
+  const linhasTodas = useMemo(() => (dados ? pessoasPorContrato(dados) : []), [dados]);
   const linhasDoContrato = useMemo(() => (dados && contratoSel ? pessoasPorContrato(dados).filter((l) => l.contrato === contratoSel) : []), [dados, contratoSel]);
   const colunas = useMemo(() => (dados ? diasEntre(dados.periodo.de, dados.periodo.ate) : []), [dados]);
   const nomeDaPessoaSel = useMemo(() => dados?.pessoas.find((p) => p.id === pessoaSel)?.nome ?? "", [dados, pessoaSel]);
@@ -170,6 +132,15 @@ export default function Visao() {
     setContratoSel(c);
   }
   function selecionarPessoa(id: string) {
+    setPessoaSel(id);
+  }
+  // do dashboard para o detalhe: troca de aba e já seleciona (o detalhe rola para a tela sozinho)
+  function abrirContrato(c: string) {
+    setAba("contratos");
+    setContratoSel(c);
+  }
+  function abrirPessoa(id: string) {
+    setAba("pessoas");
     setPessoaSel(id);
   }
 
@@ -411,23 +382,20 @@ export default function Visao() {
       )}
 
       {aba === "dashboard" && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Secao titulo="Pessoa-dias por semana" sub="Últimas semanas do período, pra ver a tendência.">
-            <GraficoLinha pontos={porSemana} cor="#008C6E" />
-          </Secao>
-          <Secao titulo="Pessoa-dias por mês" sub="Comparativo mês a mês dentro do período.">
-            <GraficoLinha pontos={porMes} cor="#E73A3C" />
-          </Secao>
-          <Secao titulo={`Contratos (${macro.length})`} sub="Todos, do que mais teve gente trabalhando pro que menos teve.">
-            <div className="max-h-96 overflow-y-auto pr-1">
-              <GraficoBarras pontos={macro.map((c) => ({ rotulo: c.contrato, pessoaDias: c.pessoaDias }))} />
-            </div>
-          </Secao>
-          <Secao titulo={`Pessoas (${comparativoPessoas.length})`} sub="Todas, de quem mais trabalhou pra quem menos trabalhou.">
-            <div className="max-h-96 overflow-y-auto pr-1">
-              <GraficoBarras pontos={comparativoPessoas.map((p) => ({ rotulo: p.nome, pessoaDias: p.diasTotal }))} corClara />
-            </div>
-          </Secao>
+        <div className="space-y-5">
+          {dados && <DashboardInsights dados={dados} macro={macro} linhas={linhasTodas} onAbrirContrato={abrirContrato} onAbrirPessoa={abrirPessoa} />}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Secao titulo={`Contratos (${macro.length})`} sub="Todos, do que mais teve gente trabalhando pro que menos teve (pessoa-dias no período).">
+              <div className="max-h-96 overflow-y-auto pr-1">
+                <GraficoBarras pontos={macro.map((c) => ({ rotulo: c.contrato, pessoaDias: c.pessoaDias }))} />
+              </div>
+            </Secao>
+            <Secao titulo={`Pessoas (${comparativoPessoas.length})`} sub="Todas, de quem mais trabalhou pra quem menos trabalhou (dias no período).">
+              <div className="max-h-96 overflow-y-auto pr-1">
+                <GraficoBarras pontos={comparativoPessoas.map((p) => ({ rotulo: p.nome, pessoaDias: p.diasTotal }))} corClara />
+              </div>
+            </Secao>
+          </div>
         </div>
       )}
     </div>

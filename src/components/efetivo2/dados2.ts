@@ -39,7 +39,14 @@ export type Ocupacao2 = { id: string; vagaId: string; pessoaId: string; inicio: 
 
 /** A pessoa segue nesta vaga agora? Aberta (fim nulo) ou marcada como vigente (a planilha só guarda os dias trabalhados). */
 export const ocupacaoAtual = (o: Ocupacao2): boolean => o.fim === null || o.vigente === true;
-export type Dados2 = { periodo: { de: string; ate: string }; vagas: Vaga2[]; pessoas: Pessoa2[]; ocupacoes: Ocupacao2[] };
+export type Dados2 = {
+  periodo: { de: string; ate: string };
+  /** Última atualização da base (planilha importada): até este dia há dado; depois dele ainda não foi lançado. */
+  ultimaImportacao?: { dataReferencia: string; arquivo: string } | null;
+  vagas: Vaga2[];
+  pessoas: Pessoa2[];
+  ocupacoes: Ocupacao2[];
+};
 
 export function useDados2(de?: string, ate?: string) {
   const [dados, setDados] = useState<Dados2 | null>(null);

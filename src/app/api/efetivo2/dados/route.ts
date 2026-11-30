@@ -35,8 +35,12 @@ export async function GET(req: Request) {
     select: { id: true, nome: true, empresa: true, nomeCompleto: true, cargo: true, nivel: true, equipePrincipal: true, contratoPrincipal: true, usaCarro: true, dirige4x4: true, carro: true, localBase: true, telefone: true, situacao: true },
   });
 
+  // até que dia a base tem dado (última importação): o dashboard não conta como "queda" os dias que ainda não foram lançados
+  const ultima = await prisma.importacao.findFirst({ orderBy: { dataReferencia: "desc" }, select: { dataReferencia: true, arquivo: true } });
+
   return NextResponse.json({
     periodo: { de: diaDe(desde), ate: diaDe(ateQuando) },
+    ultimaImportacao: ultima ? { dataReferencia: ultima.dataReferencia.toISOString().slice(0, 10), arquivo: ultima.arquivo } : null,
     vagas,
     pessoas,
     ocupacoes: ocupacoes.map((o) => ({ id: o.id, vagaId: o.vagaId, pessoaId: o.pessoaId, inicio: diaDe(o.inicio), fim: diaDe(o.fim), vigente: o.vigente })),
