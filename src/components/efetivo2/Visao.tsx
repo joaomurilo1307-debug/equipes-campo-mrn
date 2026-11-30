@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CabecalhoPagina, Secao, Segmentado, Vazio } from "@/components/efetivos/ui";
 import { diasEntre, pessoasPorContrato, resumoPorContrato, resumoPorMes, resumoPorPessoa, resumoPorSemana, useDados2, type PontoPeriodo } from "./dados2";
 import { LinhaVaga } from "./LinhaVaga";
@@ -37,6 +37,44 @@ function GraficoBarras({ pontos, corClara }: { pontos: PontoPeriodo[]; corClara?
           <span className="num w-10 text-right font-medium text-ink">{p.pessoaDias}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Gráfico de linha (tendência ao longo do tempo) com os pontos marcados e o valor em cima de cada um. */
+function GraficoLinha({ pontos, cor }: { pontos: PontoPeriodo[]; cor: string }) {
+  if (pontos.length === 0) return <Vazio titulo="Nada no período" texto="Importe a planilha ou amplie o período." />;
+  const largura = 640;
+  const altura = 200;
+  const margemX = 10;
+  const margemTopo = 28;
+  const margemBase = 24;
+  const maximo = Math.max(...pontos.map((p) => p.pessoaDias), 1);
+  const passo = pontos.length > 1 ? (largura - margemX * 2) / (pontos.length - 1) : 0;
+  const xDe = (i: number) => margemX + i * passo;
+  const yDe = (v: number) => altura - margemBase - (v / maximo) * (altura - margemTopo - margemBase);
+  const linha = pontos.map((p, i) => `${xDe(i)},${yDe(p.pessoaDias)}`).join(" ");
+  const areaFechada = `${margemX},${altura - margemBase} ${linha} ${xDe(pontos.length - 1)},${altura - margemBase}`;
+  const passoRotulo = Math.max(1, Math.ceil(pontos.length / 8));
+  return (
+    <div>
+      <svg viewBox={`0 0 ${largura} ${altura}`} className="w-full" style={{ height: 180 }} preserveAspectRatio="none">
+        <polygon points={areaFechada} fill={cor} opacity={0.08} />
+        <polyline points={linha} fill="none" stroke={cor} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        {pontos.map((p, i) => (
+          <g key={p.rotulo}>
+            <circle cx={xDe(i)} cy={yDe(p.pessoaDias)} r={3.5} fill={cor} />
+            {(i % passoRotulo === 0 || i === pontos.length - 1) && (
+              <text x={xDe(i)} y={yDe(p.pessoaDias) - 10} fontSize="11" textAnchor="middle" fill="#231F20" fontWeight={600}>
+                {p.pessoaDias}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <div className="mt-1 flex justify-between text-[10px] text-gray-400">
+        {pontos.map((p, i) => (i % passoRotulo === 0 || i === pontos.length - 1 ? <span key={p.rotulo}>{p.rotulo}</span> : null))}
+      </div>
     </div>
   );
 }
@@ -99,6 +137,15 @@ export default function Visao() {
     }),
     [dados, macro]
   );
+
+  const detalheContratoRef = useRef<HTMLDivElement>(null);
+  const detalhePessoaRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (contratoSel) detalheContratoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [contratoSel]);
+  useEffect(() => {
+    if (pessoaSel) detalhePessoaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [pessoaSel]);
 
   function selecionarContrato(c: string) {
     setContratoSel(c);
@@ -179,7 +226,7 @@ export default function Visao() {
           </Secao>
 
           {contratoSel && (
-            <>
+            <div ref={detalheContratoRef} className="scroll-mt-4 space-y-5">
               <Secao
                 titulo={`Pessoas e dias — ${contratoSel}`}
                 sub="Cada linha é uma pessoa; cada coluna, um dia do período."
@@ -242,7 +289,7 @@ export default function Visao() {
                   </tbody>
                 </table>
               </Secao>
-            </>
+            </div>
           )}
         </div>
       )}
@@ -277,6 +324,7 @@ export default function Visao() {
           </Secao>
 
           {pessoaSel && (
+            <div ref={detalhePessoaRef} className="scroll-mt-4">
             <Secao
               titulo={`Dias trabalhados — ${nomeDaPessoaSel}`}
               sub="Em qual contrato ela esteve em cada dia do período (pessoa pode passar por mais de um contrato)."
@@ -328,6 +376,7 @@ export default function Visao() {
                 </table>
               </div>
             </Secao>
+            </div>
           )}
         </div>
       )}
@@ -335,10 +384,10 @@ export default function Visao() {
       {aba === "dashboard" && (
         <div className="grid gap-5 lg:grid-cols-2">
           <Secao titulo="Pessoa-dias por semana" sub="Últimas semanas do período, pra ver a tendência.">
-            <GraficoBarras pontos={porSemana} />
+            <GraficoLinha pontos={porSemana} cor="#008C6E" />
           </Secao>
           <Secao titulo="Pessoa-dias por mês" sub="Comparativo mês a mês dentro do período.">
-            <GraficoBarras pontos={porMes} corClara />
+            <GraficoLinha pontos={porMes} cor="#E73A3C" />
           </Secao>
           <Secao titulo="Top contratos" sub="Os que mais tiveram gente trabalhando no período.">
             <GraficoBarras pontos={macro.slice(0, 8).map((c) => ({ rotulo: c.contrato, pessoaDias: c.pessoaDias }))} />
