@@ -43,7 +43,14 @@ export default function Visao() {
     }
     return m;
   }, [dados, pessoaSel]);
-  const resumoDaPessoaSel = useMemo(() => comparativoPessoas.find((p) => p.pessoaId === pessoaSel) ?? null, [comparativoPessoas, pessoaSel]);
+  const resumoDaPessoaSel = useMemo(() => {
+    if (contratoPorDiaDaPessoa.size === 0) return null;
+    const diasPorContrato = new Map<string, number>();
+    for (const contratos of contratoPorDiaDaPessoa.values()) {
+      for (const c of contratos) diasPorContrato.set(c, (diasPorContrato.get(c) ?? 0) + 1);
+    }
+    return { diasTotal: contratoPorDiaDaPessoa.size, contratos: [...diasPorContrato.entries()].map(([contrato, dias]) => ({ contrato, dias })) };
+  }, [contratoPorDiaDaPessoa]);
   const vagasDoContrato = useMemo(() => (dados && contratoSel ? dados.vagas.filter((v) => v.contrato === contratoSel && v.ativa) : []), [dados, contratoSel]);
   const ocupanteAtual = useMemo(() => {
     if (!dados) return new Map<string, string>();
