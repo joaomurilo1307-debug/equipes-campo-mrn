@@ -261,7 +261,7 @@ export default function Cadastro() {
 
   return (
     <div className="space-y-5">
-      <CabecalhoPagina titulo="Pessoas e vagas" subtitulo="Importe a planilha do Samuel para atualizar tudo de uma vez, ou cadastre e ajuste uma vaga aqui." />
+      <CabecalhoPagina titulo="Pessoas e vagas" subtitulo="A base é atualizada toda semana pelo Núcleo, a partir da planilha-base de dados preenchida pelo Samuel. Aqui também dá para cadastrar e ajustar uma pessoa ou vaga na hora." />
       <BlocoImportar onImportado={recarregar} />
       <BlocoNovaPessoa onCriada={recarregar} />
 

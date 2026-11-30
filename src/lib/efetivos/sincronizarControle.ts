@@ -404,6 +404,27 @@ export async function sincronizarControle(tx: Tx, payload: PayloadControle): Pro
   }
   for (const [codigo, n] of codigosSemEquipe) avisos.push(`Código "${codigo}" não está na aba Equipes: ${n} dia(s) ignorado(s).`);
 
+  // conferência: ninguém deve ocupar a mesma vaga ao mesmo tempo que outra pessoa (não acontece com o que esta
+  // importação cria; pode aparecer em dados antigos que já estavam no banco)
+  let vagasComConflito = 0;
+  for (const lista of ocupPorVaga.values()) {
+    const ord = [...lista].sort((a, b) => a.ini.localeCompare(b.ini));
+    let maxFim = "";
+    let pessoaDoMax = "";
+    for (const x of ord) {
+      if (maxFim !== "" && x.ini <= maxFim && x.pessoaId !== pessoaDoMax) {
+        vagasComConflito++;
+        break;
+      }
+      const xf = x.fim ?? "9999-12-31";
+      if (xf > maxFim) {
+        maxFim = xf;
+        pessoaDoMax = x.pessoaId;
+      }
+    }
+  }
+  if (vagasComConflito > 0) avisos.push(`Atenção: ${vagasComConflito} vaga(s) ficaram com duas pessoas ao mesmo tempo (dados antigos que já estavam no sistema).`);
+
   // ---------- 7. grava ----------
   if (vagasNovas.length > 0) for (let i = 0; i < vagasNovas.length; i += 1000) await tx.vaga.createMany({ data: vagasNovas.slice(i, i + 1000) });
   for (let i = 0; i < novasOcup.length; i += 1000) await tx.vagaOcupacao.createMany({ data: novasOcup.slice(i, i + 1000) });

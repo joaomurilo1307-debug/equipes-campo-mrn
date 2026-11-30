@@ -96,6 +96,25 @@ export default function Visao() {
   const linhasDoContrato = useMemo(() => (dados && contratoSel ? pessoasPorContrato(dados).filter((l) => l.contrato === contratoSel) : []), [dados, contratoSel]);
   const colunas = useMemo(() => (dados ? diasEntre(dados.periodo.de, dados.periodo.ate) : []), [dados]);
   const nomeDaPessoaSel = useMemo(() => dados?.pessoas.find((p) => p.id === pessoaSel)?.nome ?? "", [dados, pessoaSel]);
+  // ficha de cadastro (vem da aba Pessoas da planilha-base de dados): só mostra o que está preenchido
+  const fichaDaPessoaSel = useMemo(() => {
+    const p = dados?.pessoas.find((x) => x.id === pessoaSel);
+    if (!p) return [] as [string, string][];
+    const campos: [string, string | null | undefined][] = [
+      ["Nome completo", p.nomeCompleto],
+      ["Cargo", p.cargo],
+      ["Nível", p.nivel],
+      ["Empresa", p.empresa],
+      ["Equipe principal", p.equipePrincipal],
+      ["Contrato principal", p.contratoPrincipal],
+      ["Carro", p.carro ?? (p.usaCarro ? "Usa carro" : null)],
+      ["Dirige 4x4", p.dirige4x4 === true ? "Sim" : p.dirige4x4 === false ? "Não" : null],
+      ["Local base", p.localBase],
+      ["Telefone", p.telefone],
+      ["Situação", p.situacao],
+    ];
+    return campos.filter((c): c is [string, string] => !!c[1]);
+  }, [dados, pessoaSel]);
   const contratoPorDiaDaPessoa = useMemo(() => {
     const m = new Map<string, string[]>();
     if (!dados || !pessoaSel) return m;
@@ -334,6 +353,16 @@ export default function Visao() {
                 </button>
               }
             >
+              {fichaDaPessoaSel.length > 0 && (
+                <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-2 rounded-xl border border-line bg-gray-50/60 px-4 py-3 text-sm sm:grid-cols-4">
+                  {fichaDaPessoaSel.map(([rotulo, valor]) => (
+                    <div key={rotulo}>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{rotulo}</div>
+                      <div className="text-ink">{valor}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
               {resumoDaPessoaSel && (
                 <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                   <div className="card px-4 py-3">
