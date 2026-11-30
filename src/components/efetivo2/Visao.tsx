@@ -9,6 +9,19 @@ const hoje = () => new Date().toISOString().slice(0, 10);
 const diasAtras = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 const fmtDia = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
+/** Barra horizontal proporcional ao máximo da coluna, com o número ao lado (nunca só a cor). */
+function BarraMagnitude({ valor, maximo }: { valor: number; maximo: number }) {
+  const pct = maximo > 0 ? Math.max(valor > 0 ? 6 : 0, Math.round((valor / maximo) * 100)) : 0;
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100">
+        <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+      </div>
+      <span className="num w-6 text-right font-medium text-ink">{valor}</span>
+    </div>
+  );
+}
+
 export default function Visao() {
   const [de, setDe] = useState(diasAtras(29));
   const [ate, setAte] = useState(hoje());
@@ -43,6 +56,8 @@ export default function Visao() {
     }
     return m;
   }, [dados, pessoaSel]);
+  const maxPessoaDias = useMemo(() => macro.reduce((m, c) => Math.max(m, c.pessoaDias), 1), [macro]);
+  const maxDiasPessoa = useMemo(() => comparativoPessoas.reduce((m, p) => Math.max(m, p.diasTotal), 1), [comparativoPessoas]);
   const resumoDaPessoaSel = useMemo(() => {
     if (contratoPorDiaDaPessoa.size === 0) return null;
     const diasPorContrato = new Map<string, number>();
@@ -125,7 +140,9 @@ export default function Visao() {
                   <tr key={c.contrato} className={`cursor-pointer ${contratoSel === c.contrato ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarContrato(c.contrato)}>
                     <td className="font-medium">{c.contrato}</td>
                     <td className="num text-right">{c.pessoas}</td>
-                    <td className="num text-right">{c.pessoaDias}</td>
+                    <td>
+                      <BarraMagnitude valor={c.pessoaDias} maximo={maxPessoaDias} />
+                    </td>
                     <td className="num text-right">{c.vagasAbertas > 0 ? <span className="chip-warn">{c.vagasAbertas}</span> : 0}</td>
                     <td className="num text-right text-gray-500">{c.vagasTotal}</td>
                   </tr>
@@ -152,7 +169,9 @@ export default function Visao() {
                   <tr key={p.pessoaId} className={`cursor-pointer ${pessoaSel === p.pessoaId ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarPessoa(p.pessoaId)}>
                     <td className="whitespace-nowrap font-medium">{p.nome}</td>
                     <td className="text-gray-500">{p.contratos.map((c) => c.contrato).join(", ")}</td>
-                    <td className="num text-right">{p.diasTotal}</td>
+                    <td>
+                      <BarraMagnitude valor={p.diasTotal} maximo={maxDiasPessoa} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
