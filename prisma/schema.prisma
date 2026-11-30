@@ -278,9 +278,38 @@ model Pessoa {
   empresa   String? // Consominas | Coopermoura/MRN... (de onde a planilha trouxe por ultimo)
   criadoEm  DateTime @default(now())
 
+  // Cadastro completo (aba Pessoas da planilha-base de dados, 30/11). Tudo opcional: pessoa pre-cadastrada
+  // a mao so tem nome/empresa.
+  nomeCompleto      String?
+  matricula         String?
+  cargo             String?
+  nivel             String?
+  equipePrincipal   String? // codigo da equipe como esta na planilha (ex.: FN1)
+  contratoPrincipal String? // derivado da equipe principal
+  usaCarro          Boolean?
+  dirige4x4         Boolean?
+  carro             String? // placa / identificacao do veiculo
+  localBase         String?
+  telefone          String?
+  admissao          DateTime?
+  situacao          String? // Vigente | Treinamento | Em contratacao | Mob | Ferias | Folga | Afastado | Desligado
+  observacao        String?
+
   ocupacoes VagaOcupacao[]
 
   @@index([nome])
+}
+
+// Cadastro de contratos (aba Contratos da planilha-base de dados).
+model Contrato {
+  id         String   @id @default(cuid())
+  nome       String   @unique
+  cliente    String?
+  descricao  String?
+  local      String?
+  situacao   String?
+  observacao String?
+  criadoEm   DateTime @default(now())
 }
 
 // Uma posicao (slot) que existe independente de quem ocupa. Sem pessoa atual = vaga aberta.
@@ -318,7 +347,10 @@ model VagaOcupacao {
   pessoaId String
   inicio   DateTime
   fim      DateTime?
-  origem   String    @default("importacao") // importacao | manual
+  origem   String    @default("importacao") // importacao | manual | controle (planilha-base, aba Dias)
+  // true = a pessoa segue nesta vaga agora, mesmo com `fim` preenchido (fim = ultimo dia trabalhado). A
+  // planilha-base grava so os dias trabalhados; quem esta de ferias/folga continua dono da vaga.
+  vigente  Boolean   @default(false)
 
   vaga   Vaga   @relation(fields: [vagaId], references: [id])
   pessoa Pessoa @relation(fields: [pessoaId], references: [id])
@@ -339,6 +371,11 @@ model Equipe {
   ativa           Boolean   @default(true)
   observacao      String?
   criadoEm        DateTime  @default(now())
+  // vindos da aba Equipes da planilha-base de dados
+  codigo          String? // codigo curto digitado na aba Dias (ex.: FN1)
+  atividade       String?
+  lider           String?
+  local           String?
 
   @@unique([contrato, nome])
   @@index([ativa])

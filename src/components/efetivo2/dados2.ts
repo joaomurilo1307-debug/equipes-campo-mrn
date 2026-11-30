@@ -18,8 +18,27 @@ export type Vaga2 = {
   ativa: boolean;
   cliente: string | null;
 };
-export type Pessoa2 = { id: string; nome: string; empresa: string | null };
-export type Ocupacao2 = { id: string; vagaId: string; pessoaId: string; inicio: string; fim: string | null };
+export type Pessoa2 = {
+  id: string;
+  nome: string;
+  empresa: string | null;
+  // cadastro completo (vem da aba Pessoas da planilha-base de dados; tudo opcional)
+  nomeCompleto?: string | null;
+  cargo?: string | null;
+  nivel?: string | null;
+  equipePrincipal?: string | null;
+  contratoPrincipal?: string | null;
+  usaCarro?: boolean | null;
+  dirige4x4?: boolean | null;
+  carro?: string | null;
+  localBase?: string | null;
+  telefone?: string | null;
+  situacao?: string | null;
+};
+export type Ocupacao2 = { id: string; vagaId: string; pessoaId: string; inicio: string; fim: string | null; vigente?: boolean };
+
+/** A pessoa segue nesta vaga agora? Aberta (fim nulo) ou marcada como vigente (a planilha só guarda os dias trabalhados). */
+export const ocupacaoAtual = (o: Ocupacao2): boolean => o.fim === null || o.vigente === true;
 export type Dados2 = { periodo: { de: string; ate: string }; vagas: Vaga2[]; pessoas: Pessoa2[]; ocupacoes: Ocupacao2[] };
 
 export function useDados2(de?: string, ate?: string) {
@@ -111,7 +130,7 @@ export function resumoPorContrato(dados: Dados2): ResumoContrato[] {
 
   const vagasAbertasDoContrato = new Map<string, number>();
   const vagasTotalDoContrato = new Map<string, number>();
-  const vagaTemOcupacaoAberta = new Set(dados.ocupacoes.filter((o) => o.fim === null).map((o) => o.vagaId));
+  const vagaTemOcupacaoAberta = new Set(dados.ocupacoes.filter(ocupacaoAtual).map((o) => o.vagaId));
   for (const v of dados.vagas) {
     if (!v.ativa) continue;
     vagasTotalDoContrato.set(v.contrato, (vagasTotalDoContrato.get(v.contrato) ?? 0) + 1);

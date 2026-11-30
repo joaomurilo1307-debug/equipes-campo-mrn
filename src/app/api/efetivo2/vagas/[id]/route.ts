@@ -36,11 +36,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
     if ("pessoaNome" in body) {
       const novoNome = typeof body.pessoaNome === "string" ? body.pessoaNome.trim() : null;
-      const atual = await tx.vagaOcupacao.findFirst({ where: { vagaId: vaga.id, fim: null }, include: { pessoa: true } });
+      const atual = await tx.vagaOcupacao.findFirst({ where: { vagaId: vaga.id, OR: [{ fim: null }, { vigente: true }] }, include: { pessoa: true } });
       const mesmaPessoa = atual ? novoNome !== null && normalizar(atual.pessoa.nome) === normalizar(novoNome) : novoNome === null;
       if (!mesmaPessoa) {
         if (atual) {
-          await tx.vagaOcupacao.update({ where: { id: atual.id }, data: { fim: hoje } });
+          // ocupação aberta fecha hoje; a que veio da planilha (fim = último dia trabalhado) só deixa de ser vigente
+          await tx.vagaOcupacao.update({ where: { id: atual.id }, data: atual.fim === null ? { fim: hoje, vigente: false } : { vigente: false } });
           pessoaSaiu = atual.pessoa.nome;
         }
         if (novoNome) {

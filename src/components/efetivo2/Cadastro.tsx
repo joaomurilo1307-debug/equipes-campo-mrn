@@ -2,7 +2,16 @@
 
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Aviso, CabecalhoPagina, Secao, Vazio } from "@/components/efetivos/ui";
-import { useDados2 } from "./dados2";
+import { ocupacaoAtual, useDados2 } from "./dados2";
+
+function classeDaSituacao(s: string): string {
+  const t = s.toLowerCase();
+  if (t.startsWith("vigente")) return "chip-ok";
+  if (t.startsWith("desligad") || t.startsWith("afastad")) return "chip-bad";
+  if (t.startsWith("férias") || t.startsWith("ferias") || t.startsWith("folga")) return "chip-warn";
+  if (t.startsWith("treinamento") || t.startsWith("mob")) return "chip-info";
+  return "chip-mute";
+}
 import { LinhaVaga } from "./LinhaVaga";
 
 type ResumoImportacao = {
@@ -231,7 +240,7 @@ export default function Cadastro() {
     const m = new Map<string, string>();
     if (!dados) return m;
     const pessoaPorId = new Map(dados.pessoas.map((p) => [p.id, p.nome]));
-    for (const o of dados.ocupacoes) if (o.fim === null) m.set(o.vagaId, pessoaPorId.get(o.pessoaId) ?? "");
+    for (const o of dados.ocupacoes) if (ocupacaoAtual(o)) m.set(o.vagaId, pessoaPorId.get(o.pessoaId) ?? "");
     return m;
   }, [dados]);
   const pessoasComContrato = useMemo(() => {
@@ -239,7 +248,7 @@ export default function Cadastro() {
     const vagaPorId = new Map(dados.vagas.map((v) => [v.id, v]));
     const contratosPorPessoa = new Map<string, Set<string>>();
     for (const o of dados.ocupacoes) {
-      if (o.fim !== null) continue;
+      if (!ocupacaoAtual(o)) continue;
       const vaga = vagaPorId.get(o.vagaId);
       if (!vaga) continue;
       if (!contratosPorPessoa.has(o.pessoaId)) contratosPorPessoa.set(o.pessoaId, new Set());
@@ -267,15 +276,24 @@ export default function Cadastro() {
               <thead>
                 <tr>
                   <th>Nome</th>
+                  <th>Cargo</th>
                   <th>Empresa</th>
+                  <th>Equipe principal</th>
                   <th>Contrato(s) atual(is)</th>
+                  <th>Carro</th>
+                  <th>Situação</th>
                 </tr>
               </thead>
               <tbody>
                 {pessoasComContrato.map((p) => (
                   <tr key={p.id}>
-                    <td className="whitespace-nowrap font-medium">{p.nome}</td>
+                    <td className="whitespace-nowrap font-medium">
+                      {p.nome}
+                      {p.nomeCompleto && p.nomeCompleto !== p.nome ? <div className="text-xs font-normal text-gray-500">{p.nomeCompleto}</div> : null}
+                    </td>
+                    <td className="text-gray-600">{p.cargo ?? "—"}</td>
                     <td className="text-gray-500">{p.empresa ?? "—"}</td>
+                    <td className="whitespace-nowrap text-gray-600">{p.equipePrincipal ?? "—"}</td>
                     <td>
                       {p.contratos.length > 0 ? (
                         p.contratos.join(", ")
@@ -283,6 +301,11 @@ export default function Cadastro() {
                         <span className="chip-mute">Sem vaga no momento</span>
                       )}
                     </td>
+                    <td className="whitespace-nowrap text-gray-600">
+                      {p.carro ?? (p.usaCarro ? "Usa carro" : "—")}
+                      {p.dirige4x4 ? " · 4x4" : ""}
+                    </td>
+                    <td>{p.situacao ? <span className={classeDaSituacao(p.situacao)}>{p.situacao}</span> : "—"}</td>
                   </tr>
                 ))}
               </tbody>

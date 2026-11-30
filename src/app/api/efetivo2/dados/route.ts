@@ -26,16 +26,19 @@ export async function GET(req: Request) {
   const idsDasVagas = vagas.map((v) => v.id);
 
   const ocupacoes = await prisma.vagaOcupacao.findMany({
-    where: { vagaId: { in: idsDasVagas }, inicio: { lte: ateQuando }, OR: [{ fim: null }, { fim: { gte: desde } }] },
-    select: { id: true, vagaId: true, pessoaId: true, inicio: true, fim: true },
+    where: { vagaId: { in: idsDasVagas }, inicio: { lte: ateQuando }, OR: [{ fim: null }, { vigente: true }, { fim: { gte: desde } }] },
+    select: { id: true, vagaId: true, pessoaId: true, inicio: true, fim: true, vigente: true },
   });
   const idsDasPessoas = [...new Set(ocupacoes.map((o) => o.pessoaId))];
-  const pessoas = await prisma.pessoa.findMany({ where: { id: { in: idsDasPessoas } }, select: { id: true, nome: true, empresa: true } });
+  const pessoas = await prisma.pessoa.findMany({
+    where: { id: { in: idsDasPessoas } },
+    select: { id: true, nome: true, empresa: true, nomeCompleto: true, cargo: true, nivel: true, equipePrincipal: true, contratoPrincipal: true, usaCarro: true, dirige4x4: true, carro: true, localBase: true, telefone: true, situacao: true },
+  });
 
   return NextResponse.json({
     periodo: { de: diaDe(desde), ate: diaDe(ateQuando) },
     vagas,
     pessoas,
-    ocupacoes: ocupacoes.map((o) => ({ id: o.id, vagaId: o.vagaId, pessoaId: o.pessoaId, inicio: diaDe(o.inicio), fim: diaDe(o.fim) })),
+    ocupacoes: ocupacoes.map((o) => ({ id: o.id, vagaId: o.vagaId, pessoaId: o.pessoaId, inicio: diaDe(o.inicio), fim: diaDe(o.fim), vigente: o.vigente })),
   });
 }

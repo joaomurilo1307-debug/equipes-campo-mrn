@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CabecalhoPagina, Secao, Segmentado, Vazio } from "@/components/efetivos/ui";
-import { diasEntre, pessoasPorContrato, resumoPorContrato, resumoPorMes, resumoPorPessoa, resumoPorSemana, useDados2, type PontoPeriodo } from "./dados2";
+import { diasEntre, ocupacaoAtual, pessoasPorContrato, resumoPorContrato, resumoPorMes, resumoPorPessoa, resumoPorSemana, useDados2, type PontoPeriodo } from "./dados2";
 import { LinhaVaga } from "./LinhaVaga";
 
 const hoje = () => new Date().toISOString().slice(0, 10);
@@ -124,13 +124,13 @@ export default function Visao() {
     if (!dados) return new Map<string, string>();
     const m = new Map<string, string>();
     const pessoaPorId = new Map(dados.pessoas.map((p) => [p.id, p.nome]));
-    for (const o of dados.ocupacoes) if (o.fim === null) m.set(o.vagaId, pessoaPorId.get(o.pessoaId) ?? "");
+    for (const o of dados.ocupacoes) if (ocupacaoAtual(o)) m.set(o.vagaId, pessoaPorId.get(o.pessoaId) ?? "");
     return m;
   }, [dados]);
 
   const totais = useMemo(
     () => ({
-      pessoas: new Set(dados?.ocupacoes.filter((o) => o.fim === null).map((o) => o.pessoaId)).size,
+      pessoas: new Set(dados?.ocupacoes.filter(ocupacaoAtual).map((o) => o.pessoaId)).size,
       vagasAbertas: macro.reduce((s, c) => s + c.vagasAbertas, 0),
       contratos: macro.length,
       pessoaDias: macro.reduce((s, c) => s + c.pessoaDias, 0),

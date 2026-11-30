@@ -14,7 +14,7 @@ export async function GET() {
   const filtroCliente = a.cliente ? { OR: [{ cliente: a.cliente }, { cliente: null }] } : {};
   const vagas = await prisma.vaga.findMany({
     where: { ativa: true, ...filtroCliente },
-    select: { contrato: true, equipe: true, id: true, ocupacoes: { where: { fim: null }, select: { pessoaId: true } } },
+    select: { contrato: true, equipe: true, id: true, ocupacoes: { where: { OR: [{ fim: null }, { vigente: true }] }, select: { pessoaId: true } } },
   });
 
   const porChave = new Map<string, { contrato: string; equipe: string; vagas: number; pessoas: Set<string> }>();
