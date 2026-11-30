@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     }
   }
 
-  let formato: string;
+  let formato: string = "";
   let capturado: ResumoSincronizacao | null = null;
   try {
     if (linhasHistorico.length > 0) {
