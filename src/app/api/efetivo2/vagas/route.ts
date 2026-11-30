@@ -26,6 +26,7 @@ export async function POST(req: Request) {
       empresa: body.empresa.trim(),
       cliente: a.cliente ?? (typeof body.cliente === "string" && body.cliente.trim() ? body.cliente.trim() : null),
       nivel: typeof body.nivel === "string" && body.nivel.trim() ? body.nivel.trim() : null,
+      local: typeof body.local === "string" && body.local.trim() ? body.local.trim() : null,
       veiculoRef: typeof body.veiculoRef === "string" && body.veiculoRef.trim() ? body.veiculoRef.trim() : null,
       status: typeof body.status === "string" && body.status.trim() ? body.status.trim() : "Vigente",
       observacao: typeof body.observacao === "string" && body.observacao.trim() ? body.observacao.trim() : null,
