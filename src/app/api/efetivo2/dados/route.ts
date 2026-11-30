@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 
   const vagas = await prisma.vaga.findMany({
     where: filtroCliente,
-    select: { id: true, contrato: true, equipe: true, atividade: true, cargo: true, empresa: true, nivel: true, veiculoRef: true, status: true, ativa: true, cliente: true },
+    select: { id: true, contrato: true, equipe: true, atividade: true, cargo: true, empresa: true, nivel: true, local: true, veiculoRef: true, status: true, ativa: true, cliente: true },
     orderBy: [{ contrato: "asc" }, { equipe: "asc" }],
   });
   const idsDasVagas = vagas.map((v) => v.id);
