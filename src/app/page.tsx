@@ -4,5 +4,5 @@ import { authOptions } from "@/lib/auth";
 
 export default async function Home() {
   const session = await getServerSession(authOptions);
-  redirect(session ? "/painel" : "/login");
+  redirect(session ? "/visao" : "/login");
 }
