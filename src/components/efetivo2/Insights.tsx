@@ -2,7 +2,7 @@
 
 // Dashboard de insights: frases geradas a partir dos dados + gráficos por contrato (linhas, mapa de calor,
 // variação e vagas). As contas ficam em src/lib/efetivos/insights.ts (testadas); aqui só se desenha.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Secao, Segmentado, Vazio } from "@/components/efetivos/ui";
 import { fmtDiaCompleto, fmtDiaMes, fmtNum, gerarBuckets, gerarInsights, pessoasEmVariosContratos, seriePorContrato, variacaoPorContrato, type Bucket, type Insight, type LinhaDias, type ResumoMacro, type SerieContrato } from "@/lib/efetivos/insights";
 import type { Dados2 } from "./dados2";
@@ -79,10 +79,24 @@ function GraficoLinhas({
   descricao: (b: Bucket) => string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const L = 720;
-  const A = 270;
-  const ml = 38;
-  const mr = 104;
+  // o gráfico usa a largura real do cartão (texto sempre legível, sem encolher junto com a tela)
+  const caixa = useRef<HTMLDivElement>(null);
+  const [largura, setLargura] = useState(640);
+  useEffect(() => {
+    const el = caixa.current;
+    if (!el) return;
+    const medir = () => setLargura(Math.max(300, Math.round(el.clientWidth)));
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [buckets.length > 0]);
+  const L = largura;
+  const A = 280;
+  const estreito = L < 460;
+  const ml = 36;
+  const mr = estreito ? 66 : 104;
   const mt = 14;
   const mb = 26;
   const n = buckets.length;
@@ -104,8 +118,8 @@ function GraficoLinhas({
 
   return (
     <div>
-      <div className="relative">
-        <svg viewBox={`0 0 ${L} ${A}`} className="h-auto w-full" role="img" aria-label="Gráfico de linhas por contrato ao longo do tempo">
+      <div className="relative" ref={caixa}>
+        <svg width={L} height={A} viewBox={`0 0 ${L} ${A}`} style={{ display: "block", maxWidth: "100%" }} role="img" aria-label="Gráfico de linhas por contrato ao longo do tempo">
           {ticks.map((t) => (
             <g key={t}>
               <line x1={ml} x2={L - mr} y1={y(t)} y2={y(t)} stroke={t === 0 ? EIXO : GRADE} strokeWidth={1} />
@@ -137,7 +151,7 @@ function GraficoLinhas({
             <g key={s.contrato}>
               <circle cx={x(n - 1) + 12} cy={yy} r={3.5} fill={s.cor} />
               <text x={x(n - 1) + 20} y={yy + 3.5} fontSize="11" fill="#52514e">
-                {s.contrato.length > 11 ? `${s.contrato.slice(0, 10)}…` : s.contrato}
+                {s.contrato.length > (estreito ? 6 : 11) ? `${s.contrato.slice(0, estreito ? 5 : 10)}…` : s.contrato}
               </text>
             </g>
           ))}
@@ -158,7 +172,7 @@ function GraficoLinhas({
         {hover !== null && (
           <div
             className="pointer-events-none absolute top-2 z-10 min-w-[10rem] rounded-lg border border-line bg-white px-3 py-2 text-xs shadow-lg"
-            style={{ left: `${(x(hover) / L) * 100}%`, transform: hover > (n - 1) / 2 ? "translateX(calc(-100% - 12px))" : "translateX(12px)" }}
+            style={{ left: x(hover), transform: hover > (n - 1) / 2 ? "translateX(calc(-100% - 12px))" : "translateX(12px)" }}
           >
             <div className="mb-1 font-semibold text-ink">{descricao(buckets[hover])}</div>
             {[...visiveis]
@@ -278,8 +292,10 @@ function BarrasVariacao({ itens, onAbrirContrato }: { itens: { contrato: string;
     <div className="space-y-2">
       {itens.map((i) => {
         const v = i.variacao;
+        const estavel = v !== null && Math.abs(v) < 3;
         const sobe = v === null ? i.atual > 0 : v >= 0;
-        const largura = v === null ? 50 : (Math.min(100, Math.abs(v)) / escala) * 50;
+        const largura = estavel ? 1.5 : v === null ? 50 : (Math.min(100, Math.abs(v)) / escala) * 50;
+        const corBarra = estavel ? EIXO : sobe ? SOBE : DESCE;
         return (
           <div key={i.contrato} className="grid grid-cols-[6rem_1fr_9.5rem] items-center gap-2 text-sm">
             <button type="button" className="truncate text-left font-medium text-ink hover:text-brand hover:underline" onClick={() => onAbrirContrato(i.contrato)} title={i.contrato}>
@@ -287,12 +303,10 @@ function BarrasVariacao({ itens, onAbrirContrato }: { itens: { contrato: string;
             </button>
             <div className="relative h-4 rounded bg-gray-100" title={`${i.contrato}: ${fmtNum(i.base)} → ${fmtNum(i.atual)} pessoas por dia`}>
               <div className="absolute inset-y-0 left-1/2 w-px bg-gray-300" />
-              <div className="absolute inset-y-0 rounded" style={{ background: sobe ? SOBE : DESCE, width: `${Math.max(1.5, largura)}%`, left: sobe ? "50%" : undefined, right: sobe ? undefined : "50%" }} />
+              <div className="absolute inset-y-0 rounded" style={{ background: corBarra, width: `${Math.max(1.5, largura)}%`, left: sobe ? "50%" : undefined, right: sobe ? undefined : "50%" }} />
             </div>
             <div className="num text-right text-[12.5px]">
-              <span className="font-semibold text-ink">
-                {sobe ? "▲" : "▼"} {v === null ? "novo" : `${v > 0 ? "+" : "−"}${fmtNum(Math.abs(v), 0)}%`}
-              </span>
+              <span className="font-semibold text-ink">{estavel ? "= estável" : `${sobe ? "▲" : "▼"} ${v === null ? "novo" : `${v > 0 ? "+" : "−"}${fmtNum(Math.abs(v), 0)}%`}`}</span>
               <span className="ml-1.5 text-gray-500">
                 {fmtNum(i.base)} → {fmtNum(i.atual)}
               </span>
@@ -455,7 +469,7 @@ export default function DashboardInsights({
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         <Secao titulo="Por semana, em cada contrato" sub={`${unidade} — últimas ${semanas.length} semanas (segunda a domingo).`}>
           <GraficoLinhas buckets={semanas} series={seriesSemana} ocultos={ocultos} formato={formato} descricao={(b) => `Semana de ${fmtDiaMes(b.de)} a ${fmtDiaMes(b.ate)}${b.parcial ? " (incompleta)" : ""}`} />
         </Secao>

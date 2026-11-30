@@ -316,17 +316,19 @@ export function gerarInsights({ linhas, macro, janela }: { linhas: LinhaDias[]; 
     });
   }
 
-  // 8) pico e vale do efetivo
-  const dias = [...porDia.entries()].filter(([, n]) => n > 0);
+  // 8) pico e vale do efetivo (só os últimos 90 dias: o começo dos dados costuma ter pouca gente lançada)
+  const inicioRecente = numeroParaDia(Math.max(diaParaNumero(janela.de), fim - 89));
+  const dias = [...porDia.entries()].filter(([d, n]) => n > 0 && d >= inicioRecente);
   if (dias.length >= 7) {
     const pico = dias.reduce((a, b) => (b[1] > a[1] ? b : a));
     const uteis = dias.filter(([d]) => diaDaSemana(d) >= 1 && diaDaSemana(d) <= 5);
     const vale = uteis.length > 0 ? uteis.reduce((a, b) => (b[1] < a[1] ? b : a)) : null;
+    const pessoas = (n: number) => `${n} ${n === 1 ? "pessoa" : "pessoas"}`;
     out.push({
       id: "pico-vale",
       tipo: "info",
       titulo: "Pico e vale do efetivo",
-      texto: `Maior efetivo do período: ${pico[1]} pessoas em ${fmtDiaMes(pico[0])}.${vale ? ` Menor em dia útil: ${vale[1]} pessoas em ${fmtDiaMes(vale[0])}.` : ""}`,
+      texto: `Nos últimos ${fim - diaParaNumero(inicioRecente) + 1} dias, o maior efetivo foi de ${pessoas(pico[1])} em ${fmtDiaMes(pico[0])}.${vale ? ` O menor em dia útil foi de ${pessoas(vale[1])} em ${fmtDiaMes(vale[0])}.` : ""}`,
     });
   }
 
