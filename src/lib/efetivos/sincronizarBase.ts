@@ -8,7 +8,7 @@
 // pela posição em que aparece. Uma pessoa pode estar em mais de um contrato ao mesmo tempo (o João
 // confirmou que isso acontece de verdade) — não é tratado como erro.
 import type { Prisma } from "@prisma/client";
-import { normalizar, type ResultadoImportacao, type VagaImportada } from "./importarPlanilha";
+import { normalizar, type LinhaHistoricoImportada, type ResultadoImportacao, type VagaImportada } from "./importarPlanilha";
 
 type Tx = Prisma.TransactionClient;
 
@@ -193,6 +193,89 @@ export async function sincronizarDaPlanilha(tx: Tx, lido: ResultadoImportacao, d
       resumo.pessoaSaiu++;
     }
     resumo.vagaEncerrada++;
+  }
+
+  return resumo;
+}
+
+const dataDeDia = (dia: string) => new Date(`${dia}T00:00:00.000Z`);
+const chaveDaVaga = (l: Pick<LinhaHistoricoImportada, "contrato" | "equipe" | "cargo" | "empresa">) => `${normalizar(l.contrato)}|${normalizar(l.equipe)}|${normalizar(l.cargo)}|${normalizar(l.empresa)}`;
+
+/**
+ * Aplica a aba Historico (log de eventos) no banco: processa as linhas em ordem de data e, pra cada
+ * uma, garante que a vaga (contrato/equipe/cargo/empresa) e a pessoa estejam exatamente como a linha
+ * diz, A PARTIR daquela data — fechando a ocupação anterior da pessoa (se estava em outra vaga) e a
+ * de quem estava antes nesta vaga (se era outra pessoa), nessa data. Nada é apagado, só fechado.
+ */
+export async function sincronizarHistorico(tx: Tx, linhasOriginais: LinhaHistoricoImportada[]): Promise<ResumoSincronizacao> {
+  const linhas = [...linhasOriginais].sort((a, b) => a.data.localeCompare(b.data) || a.linha - b.linha);
+  const resumo: ResumoSincronizacao = { linhas: linhas.length, semMudanca: 0, pessoaEntrou: 0, pessoaSaiu: 0, vagaNova: 0, vagaEncerrada: 0, pessoaCriada: 0, avisos: [] };
+
+  const pessoaPorNome = new Map<string, string>();
+  for (const p of await tx.pessoa.findMany({ select: { id: true, nome: true } })) pessoaPorNome.set(normalizar(p.nome), p.id);
+  async function idDaPessoa(nome: string): Promise<{ id: string; criada: boolean }> {
+    const chave = normalizar(nome);
+    const existente = pessoaPorNome.get(chave);
+    if (existente) return { id: existente, criada: false };
+    const criada = await tx.pessoa.create({ data: { nome, empresa: null } });
+    pessoaPorNome.set(chave, criada.id);
+    return { id: criada.id, criada: true };
+  }
+
+  type VagaCache = { id: string; ocupacaoAbertaId: string | null; ocupantePessoaId: string | null };
+  const vagaPorChave = new Map<string, VagaCache>();
+  const ocupacaoAbertaDaPessoa = new Map<string, { vagaId: string; ocupacaoId: string }>();
+
+  const vagasAtuais = await tx.vaga.findMany({ where: { ativa: true }, include: { ocupacoes: { where: { fim: null } } } });
+  for (const v of vagasAtuais) {
+    const ocupacaoAberta = v.ocupacoes[0] ?? null;
+    vagaPorChave.set(chaveDaVaga(v), { id: v.id, ocupacaoAbertaId: ocupacaoAberta?.id ?? null, ocupantePessoaId: ocupacaoAberta?.pessoaId ?? null });
+    if (ocupacaoAberta) ocupacaoAbertaDaPessoa.set(ocupacaoAberta.pessoaId, { vagaId: v.id, ocupacaoId: ocupacaoAberta.id });
+  }
+
+  for (const linha of linhas) {
+    const chave = chaveDaVaga(linha);
+    const dataEvento = dataDeDia(linha.data);
+    let vaga = vagaPorChave.get(chave);
+    if (!vaga) {
+      const nova = await tx.vaga.create({
+        data: { contrato: linha.contrato, equipe: linha.equipe, atividade: linha.equipe, cargo: linha.cargo, empresa: linha.empresa, nivel: linha.nivel, local: linha.local, veiculoRef: linha.carro, status: linha.status, observacao: linha.obs },
+      });
+      vaga = { id: nova.id, ocupacaoAbertaId: null, ocupantePessoaId: null };
+      vagaPorChave.set(chave, vaga);
+      resumo.vagaNova++;
+    } else {
+      await tx.vaga.update({ where: { id: vaga.id }, data: { nivel: linha.nivel, local: linha.local, veiculoRef: linha.carro, status: linha.status, observacao: linha.obs } });
+    }
+
+    const pessoa = await idDaPessoa(linha.nome);
+    if (pessoa.criada) resumo.pessoaCriada++;
+
+    if (vaga.ocupantePessoaId === pessoa.id) {
+      resumo.semMudanca++;
+      continue; // já era esta pessoa nesta vaga; só os campos acima podem ter mudado
+    }
+    const ocupacaoAnteriorDaPessoa = ocupacaoAbertaDaPessoa.get(pessoa.id);
+    if (ocupacaoAnteriorDaPessoa) {
+      await tx.vagaOcupacao.update({ where: { id: ocupacaoAnteriorDaPessoa.ocupacaoId }, data: { fim: dataEvento } });
+      ocupacaoAbertaDaPessoa.delete(pessoa.id);
+      const vagaAnterior = [...vagaPorChave.values()].find((v) => v.id === ocupacaoAnteriorDaPessoa.vagaId);
+      if (vagaAnterior) {
+        vagaAnterior.ocupacaoAbertaId = null;
+        vagaAnterior.ocupantePessoaId = null;
+      }
+      resumo.pessoaSaiu++;
+    }
+    if (vaga.ocupacaoAbertaId && vaga.ocupantePessoaId) {
+      await tx.vagaOcupacao.update({ where: { id: vaga.ocupacaoAbertaId }, data: { fim: dataEvento } });
+      ocupacaoAbertaDaPessoa.delete(vaga.ocupantePessoaId);
+      resumo.pessoaSaiu++;
+    }
+    const novaOcupacao = await tx.vagaOcupacao.create({ data: { vagaId: vaga.id, pessoaId: pessoa.id, inicio: dataEvento, origem: "historico" } });
+    vaga.ocupacaoAbertaId = novaOcupacao.id;
+    vaga.ocupantePessoaId = pessoa.id;
+    ocupacaoAbertaDaPessoa.set(pessoa.id, { vagaId: vaga.id, ocupacaoId: novaOcupacao.id });
+    resumo.pessoaEntrou++;
   }
 
   return resumo;
