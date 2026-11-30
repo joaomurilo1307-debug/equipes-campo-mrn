@@ -16,7 +16,7 @@ import { normalizar } from "./importarPlanilha";
 
 type Tx = Prisma.TransactionClient;
 
-export type ContratoEntrada = { nome: string; cliente?: string | null; descricao?: string | null; local?: string | null; situacao?: string | null; observacao?: string | null };
+export type ContratoEntrada = { nome: string; ccu?: string | null; cliente?: string | null; descricao?: string | null; local?: string | null; situacao?: string | null; observacao?: string | null };
 export type EquipeEntrada = { codigo: string; contrato: string; nome: string; atividade?: string | null; lider?: string | null; local?: string | null; situacao?: string | null; observacao?: string | null };
 export type VagaEntrada = { equipe: string; cargo: string; nivel?: string | null; empresa: string; qtd?: number | null; dirige4x4?: boolean | null; local?: string | null; observacao?: string | null };
 export type PessoaEntrada = {
@@ -186,7 +186,7 @@ export async function sincronizarControle(tx: Tx, payload: PayloadControle): Pro
     for (const c of est.contratos) {
       const nome = limpo(c.nome);
       if (!nome) continue;
-      const dados = { cliente: limpo(c.cliente), descricao: limpo(c.descricao), local: limpo(c.local), situacao: limpo(c.situacao), observacao: limpo(c.observacao) };
+      const dados = { ccu: limpo(c.ccu), cliente: limpo(c.cliente), descricao: limpo(c.descricao), local: limpo(c.local), situacao: limpo(c.situacao), observacao: limpo(c.observacao) };
       const existente = contratoIdPorNome.get(normalizar(nome));
       if (existente) await tx.contrato.update({ where: { id: existente }, data: dados });
       else {

@@ -304,6 +304,7 @@ model Pessoa {
 model Contrato {
   id         String   @id @default(cuid())
   nome       String   @unique
+  ccu        String? // centro de custo (CCU) do contrato no Senior: chave para ligar receita, medicao e budget
   cliente    String?
   descricao  String?
   local      String?
