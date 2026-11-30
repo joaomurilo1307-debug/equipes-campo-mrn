@@ -6,6 +6,7 @@ import { dataValida } from "@/lib/efetivos/disponibilidade";
 import { lerPlanilhasEfetivos } from "@/lib/efetivos/combinarPlanilhas";
 import { instanteBrasilia } from "@/lib/efetivos/hoje";
 import { sincronizarDaPlanilha, type ResumoSincronizacao } from "@/lib/efetivos/sincronizarBase";
+import { tokenDeCargaValido } from "@/lib/efetivos/token";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -18,8 +19,14 @@ const MAX_BYTES = 8 * 1024 * 1024;
 class RollbackSimulacao extends Error {}
 
 export async function POST(req: Request) {
-  const a = await exigir("global");
-  if ("erro" in a) return a.erro;
+  let a: { userId: string | null; nome: string };
+  if (tokenDeCargaValido(req)) {
+    a = { userId: null, nome: "Carga inicial" };
+  } else {
+    const acesso = await exigir("global");
+    if ("erro" in acesso) return acesso.erro;
+    a = acesso;
+  }
 
   const url = new URL(req.url);
   const simular = url.searchParams.get("simular") === "1";
