@@ -97,8 +97,8 @@ function BlocoImportar({ onImportado }: { onImportado: () => void }) {
   );
 }
 
-type FormVaga = { contrato: string; equipe: string; atividade: string; cargo: string; empresa: string; nivel: string; pessoaNome: string };
-const FORM_VAZIO: FormVaga = { contrato: "", equipe: "", atividade: "", cargo: "", empresa: "", nivel: "", pessoaNome: "" };
+type FormVaga = { contrato: string; equipe: string; atividade: string; cargo: string; empresa: string; nivel: string; local: string; pessoaNome: string };
+const FORM_VAZIO: FormVaga = { contrato: "", equipe: "", atividade: "", cargo: "", empresa: "", nivel: "", local: "", pessoaNome: "" };
 
 function BlocoNovaVaga({ onCriada }: { onCriada: () => void }) {
   const [form, setForm] = useState<FormVaga>(FORM_VAZIO);
@@ -154,6 +154,10 @@ function BlocoNovaVaga({ onCriada }: { onCriada: () => void }) {
         <label className="block">
           <span className="label">Nível</span>
           <input className="field" {...campo("nivel")} />
+        </label>
+        <label className="block">
+          <span className="label">Local</span>
+          <input className="field" {...campo("local")} placeholder="Frente de trabalho (opcional)" />
         </label>
         <label className="block sm:col-span-2">
           <span className="label">Pessoa (opcional)</span>
