@@ -291,6 +291,7 @@ model Vaga {
   atividade    String // Resgate | Afugentamento | Flora | Apoio...
   cargo        String
   empresa      String // Consominas | Coopermoura/MRN...
+  cliente      String? // MRN | AGA... (quem importa informa; a planilha nao traz). Null = sem restricao de cliente.
   nivel        String?
   veiculoRef   String? // texto livre da planilha (ex. "GSA - 31"); sem gestao de frota aqui
   status       String   @default("Vigente")
@@ -303,6 +304,7 @@ model Vaga {
 
   @@index([contrato])
   @@index([ativa])
+  @@index([cliente])
 }
 
 // Quem ocupou a vaga, de quando a quando. fim nulo = segue ocupando. E daqui que
