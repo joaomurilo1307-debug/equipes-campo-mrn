@@ -43,6 +43,7 @@ export default function Visao() {
     }
     return m;
   }, [dados, pessoaSel]);
+  const resumoDaPessoaSel = useMemo(() => comparativoPessoas.find((p) => p.pessoaId === pessoaSel) ?? null, [comparativoPessoas, pessoaSel]);
   const vagasDoContrato = useMemo(() => (dados && contratoSel ? dados.vagas.filter((v) => v.contrato === contratoSel && v.ativa) : []), [dados, contratoSel]);
   const ocupanteAtual = useMemo(() => {
     if (!dados) return new Map<string, string>();
@@ -222,9 +223,24 @@ export default function Visao() {
                 Fechar
               </button>
             }
-            semPadding
           >
-            <div className="overflow-x-auto">
+            {resumoDaPessoaSel && (
+              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="card px-4 py-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Dias trabalhados</div>
+                  <div className="num mt-1 font-display text-2xl font-semibold text-ink">{resumoDaPessoaSel.diasTotal}</div>
+                </div>
+                <div className="card px-4 py-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Contratos no período</div>
+                  <div className="num mt-1 font-display text-2xl font-semibold text-ink">{resumoDaPessoaSel.contratos.length}</div>
+                </div>
+                <div className="card px-4 py-3 sm:col-span-1 col-span-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Dias por contrato</div>
+                  <div className="mt-1 text-sm text-gray-700">{resumoDaPessoaSel.contratos.map((c) => `${c.contrato}: ${c.dias}`).join(" · ")}</div>
+                </div>
+              </div>
+            )}
+            <div className="overflow-x-auto rounded-xl border border-line">
               <table className="tbl">
                 <thead>
                   <tr>
