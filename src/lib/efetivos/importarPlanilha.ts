@@ -1065,6 +1065,85 @@ export function lerArquivoMultiContrato(dados: ArrayBuffer | Uint8Array | Buffer
   return { resultados, avisos };
 }
 
+// ---------------------------------------------------------------- formato "Historico" (log de eventos)
+
+/** Uma linha da aba Historico: a situação completa da pessoa na data informada. */
+export type LinhaHistoricoImportada = {
+  data: Dia;
+  nome: string;
+  empresa: string;
+  contrato: string;
+  equipe: string;
+  cargo: string;
+  nivel: string | null;
+  carro: string | null;
+  status: string;
+  local: string | null;
+  obs: string | null;
+  linha: number;
+};
+
+/**
+ * Lê a aba "Historico" (log de eventos: cada linha é "na data X, a pessoa Y ficou assim"), se existir.
+ * Devolve null se o arquivo não tem essa aba — quem chamar cai pro formato de planilha por contrato.
+ * Linha sem data válida, sem nome ou sem contrato é ignorada (não derruba o resto).
+ */
+export function lerHistorico(dados: ArrayBuffer | Uint8Array | Buffer): { linhas: LinhaHistoricoImportada[]; avisos: string[] } | null {
+  const wb = XLSX.read(dados, { type: "buffer" });
+  const abaHist = wb.SheetNames.find((n) => normalizar(n) === "historico");
+  if (!abaHist) return null;
+  const { linhas: todas, numero } = lerLinhasNumeradas(wb.Sheets[abaHist]);
+  const ch = acharCabecalho(todas, ["data", "nome", "contrato"]);
+  if (!ch) return null;
+  const c = ch.cab;
+  const iData = col(c, "data");
+  const iNome = col(c, "nome");
+  const iEmpresa = col(c, "empresa");
+  const iContrato = col(c, "contrato");
+  const iEquipe = col(c, "equipe", "equipe/atividade");
+  const iCargo = col(c, "cargo", "cargo/funcao");
+  const iNivel = col(c, "nivel");
+  const iCarro = col(c, "carro");
+  const iStatus = col(c, "status");
+  const iLocal = col(c, "local");
+  const iObs = col(c, "obs", "observacao");
+
+  const avisos: string[] = [];
+  const linhas: LinhaHistoricoImportada[] = [];
+  for (let li = ch.indice + 1; li < todas.length; li++) {
+    const r = todas[li];
+    const nomeBruto = texto(r[iNome]);
+    const contratoBruto = texto(r[iContrato]);
+    const cargoBruto = texto(r[iCargo]);
+    if (!nomeBruto && !contratoBruto && !cargoBruto) continue; // linha em branco
+    const dia = paraDia(r[iData]);
+    if (!dia) {
+      if (nomeBruto || contratoBruto) avisos.push(`Historico linha ${numero[li]}: data inválida ou em branco, linha ignorada.`);
+      continue;
+    }
+    if (!nomeBruto || !contratoBruto) {
+      avisos.push(`Historico linha ${numero[li]}: falta nome ou contrato, linha ignorada.`);
+      continue;
+    }
+    linhas.push({
+      data: dia,
+      nome: nomeBruto,
+      empresa: texto(r[iEmpresa]) || "—",
+      contrato: contratoBruto,
+      equipe: texto(r[iEquipe]) || "—",
+      cargo: cargoBruto || "—",
+      nivel: iNivel >= 0 ? textoOuNulo(r[iNivel]) : null,
+      carro: iCarro >= 0 ? textoOuNulo(r[iCarro]) : null,
+      status: texto(r[iStatus]) || "Vigente",
+      local: iLocal >= 0 ? textoOuNulo(r[iLocal]) : null,
+      obs: iObs >= 0 ? textoOuNulo(r[iObs]) : null,
+      linha: numero[li],
+    });
+  }
+  if (linhas.length === 0) return { linhas: [], avisos };
+  return { linhas, avisos };
+}
+
 // ---------------------------------------------------------------- base em Excel, versão enxuta (PESSOAS + EQUIPES + VIATURAS)
 
 const ESTADOS_QUE_NAO_SAO_AUSENCIA = ["Vigente", "Em contratação", "Desmobilizado", "Apto com restrição"];
