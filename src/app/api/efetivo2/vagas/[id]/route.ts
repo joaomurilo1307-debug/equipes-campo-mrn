@@ -5,7 +5,7 @@ import { instanteBrasilia } from "@/lib/efetivos/hoje";
 import { normalizar } from "@/lib/efetivos/importarPlanilha";
 import { encontrarOuCriarPessoa } from "@/lib/efetivos/sincronizarBase";
 
-const CAMPOS_EDITAVEIS = ["contrato", "equipe", "atividade", "cargo", "empresa", "nivel", "veiculoRef", "status", "observacao"] as const;
+const CAMPOS_EDITAVEIS = ["contrato", "equipe", "atividade", "cargo", "empresa", "nivel", "local", "veiculoRef", "status", "observacao"] as const;
 
 // Ajuste manual de uma vaga: trocar/adicionar/retirar a pessoa (campo "pessoaNome", string ou null) e/ou
 // os outros campos. Isto é o que a tela de visualização usa para "arrumar" sem esperar a próxima
