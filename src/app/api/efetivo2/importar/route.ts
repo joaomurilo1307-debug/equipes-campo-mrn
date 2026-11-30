@@ -5,7 +5,7 @@ import { dataDe, exigir, registrar } from "@/lib/efetivos/servidor";
 import { dataValida } from "@/lib/efetivos/disponibilidade";
 import { lerPlanilhasEfetivos } from "@/lib/efetivos/combinarPlanilhas";
 import { instanteBrasilia } from "@/lib/efetivos/hoje";
-import { sincronizarDaPlanilha } from "@/lib/efetivos/sincronizarBase";
+import { sincronizarDaPlanilha, type ResumoSincronizacao } from "@/lib/efetivos/sincronizarBase";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -46,11 +46,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e?.message ?? "Não consegui ler a planilha" }, { status: 422 });
   }
 
-  let resumo: Awaited<ReturnType<typeof sincronizarDaPlanilha>> | null = null;
+  let capturado: ResumoSincronizacao | null = null;
   try {
     await prisma.$transaction(
       async (tx) => {
-        resumo = await sincronizarDaPlanilha(tx, lido, dataDe(dataRef));
+        capturado = await sincronizarDaPlanilha(tx, lido, dataDe(dataRef));
         if (simular) throw new RollbackSimulacao();
       },
       { timeout: 90000, maxWait: 15000 }
@@ -58,7 +58,8 @@ export async function POST(req: Request) {
   } catch (e) {
     if (!(e instanceof RollbackSimulacao)) throw e;
   }
-  if (!resumo) return NextResponse.json({ error: "Falha ao processar a planilha" }, { status: 500 });
+  if (capturado === null) return NextResponse.json({ error: "Falha ao processar a planilha" }, { status: 500 });
+  const resumo: ResumoSincronizacao = capturado;
 
   if (!simular) {
     await prisma.importacao.create({
