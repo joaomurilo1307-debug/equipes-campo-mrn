@@ -29,12 +29,12 @@ function GraficoBarras({ pontos, corClara }: { pontos: PontoPeriodo[]; corClara?
   return (
     <div className="space-y-1.5">
       {pontos.map((p) => (
-        <div key={p.rotulo} className="flex items-center gap-2 text-sm">
-          <span className="w-20 shrink-0 whitespace-nowrap text-[12px] text-gray-500">{p.rotulo}</span>
+        <div key={p.rotulo} className="flex items-center gap-2 text-sm" title={p.rotulo}>
+          <span className="w-32 shrink-0 truncate text-[12px] text-gray-500 sm:w-40">{p.rotulo}</span>
           <div className="h-4 flex-1 overflow-hidden rounded bg-gray-100">
             <div className={`h-full rounded ${corClara ? "bg-accent" : "bg-brand"}`} style={{ width: `${Math.max(p.pessoaDias > 0 ? 3 : 0, Math.round((p.pessoaDias / maximo) * 100))}%` }} />
           </div>
-          <span className="num w-10 text-right font-medium text-ink">{p.pessoaDias}</span>
+          <span className="num w-10 shrink-0 text-right font-medium text-ink">{p.pessoaDias}</span>
         </div>
       ))}
     </div>
@@ -389,11 +389,15 @@ export default function Visao() {
           <Secao titulo="Pessoa-dias por mês" sub="Comparativo mês a mês dentro do período.">
             <GraficoLinha pontos={porMes} cor="#E73A3C" />
           </Secao>
-          <Secao titulo="Top contratos" sub="Os que mais tiveram gente trabalhando no período.">
-            <GraficoBarras pontos={macro.slice(0, 8).map((c) => ({ rotulo: c.contrato, pessoaDias: c.pessoaDias }))} />
+          <Secao titulo={`Contratos (${macro.length})`} sub="Todos, do que mais teve gente trabalhando pro que menos teve.">
+            <div className="max-h-96 overflow-y-auto pr-1">
+              <GraficoBarras pontos={macro.map((c) => ({ rotulo: c.contrato, pessoaDias: c.pessoaDias }))} />
+            </div>
           </Secao>
-          <Secao titulo="Top pessoas" sub="Quem mais trabalhou, em dias, no período.">
-            <GraficoBarras pontos={comparativoPessoas.slice(0, 8).map((p) => ({ rotulo: p.nome, pessoaDias: p.diasTotal }))} corClara />
+          <Secao titulo={`Pessoas (${comparativoPessoas.length})`} sub="Todas, de quem mais trabalhou pra quem menos trabalhou.">
+            <div className="max-h-96 overflow-y-auto pr-1">
+              <GraficoBarras pontos={comparativoPessoas.map((p) => ({ rotulo: p.nome, pessoaDias: p.diasTotal }))} corClara />
+            </div>
           </Secao>
         </div>
       )}
