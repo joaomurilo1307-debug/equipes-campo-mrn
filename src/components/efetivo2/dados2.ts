@@ -12,6 +12,7 @@ export type Vaga2 = {
   cargo: string;
   empresa: string;
   nivel: string | null;
+  local: string | null;
   veiculoRef: string | null;
   status: string;
   ativa: boolean;
