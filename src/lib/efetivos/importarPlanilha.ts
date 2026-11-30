@@ -1031,6 +1031,40 @@ function lerDivisaoDeEquipes(wb: XLSX.WorkBook, aba: string, opcoes: OpcoesLeitu
   };
 }
 
+// ---------------------------------------------------------------- varias abas por contrato, um arquivo so (Semana 47+)
+
+/**
+ * A planilha do Samuel passou a trazer um arquivo so, com uma aba por contrato (cada aba no formato
+ * "DIVISÃO DE EQUIPES", com a coluna CONTRATO). Lê TODAS as abas assim (ignora a aba de exemplo e
+ * qualquer aba oculta); uma aba sem nenhuma vaga (ou que falhe a leitura) só gera aviso, não derruba
+ * as outras.
+ */
+export function lerAbasPorContrato(wb: XLSX.WorkBook, opcoes: OpcoesLeitura = {}): { resultados: ResultadoImportacao[]; avisos: string[] } {
+  const avisos: string[] = [];
+  const abas = wb.SheetNames.filter((n) => abaVisivel(wb, n) && !!acharCabecalho(lerLinhas(wb.Sheets[n]), COLUNAS_DA_DIVISAO));
+  const resultados: ResultadoImportacao[] = [];
+  for (const aba of abas) {
+    try {
+      resultados.push(lerDivisaoDeEquipes(wb, aba, opcoes));
+    } catch (e: any) {
+      avisos.push(`Aba "${aba}" não foi lida: ${e?.message ?? e}`);
+    }
+  }
+  return { resultados, avisos };
+}
+
+/**
+ * Lê um arquivo que pode ter uma ou várias abas por contrato (Semana 47+). Devolve null quando o
+ * arquivo não tem NENHUMA aba nesse formato: quem chamar cai para lerPlanilhaEfetivos, que trata os
+ * outros formatos (painel, original, base).
+ */
+export function lerArquivoMultiContrato(dados: ArrayBuffer | Uint8Array | Buffer, opcoes: OpcoesLeitura = {}): { resultados: ResultadoImportacao[]; avisos: string[] } | null {
+  const wb = XLSX.read(dados, { type: "buffer" });
+  const { resultados, avisos } = lerAbasPorContrato(wb, opcoes);
+  if (resultados.length === 0) return null;
+  return { resultados, avisos };
+}
+
 // ---------------------------------------------------------------- base em Excel, versão enxuta (PESSOAS + EQUIPES + VIATURAS)
 
 const ESTADOS_QUE_NAO_SAO_AUSENCIA = ["Vigente", "Em contratação", "Desmobilizado", "Apto com restrição"];
