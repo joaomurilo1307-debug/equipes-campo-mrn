@@ -327,6 +327,23 @@ model VagaOcupacao {
   @@index([pessoaId, inicio])
 }
 
+// Metadado de planejamento de uma equipe (contrato+nome, igual ao texto em Vaga.equipe/contrato).
+// Nao interfere na importacao (que so mexe em Vaga/VagaOcupacao) - e so a camada de previsao/CRUD
+// de equipe que o Joao pediu em 30/11: quando comeca, ate quando esta prevista pra durar, etc.
+model Equipe {
+  id              String    @id @default(cuid())
+  contrato        String
+  nome            String
+  dataInicio      DateTime?
+  dataPrevisaoFim DateTime? // ate quando a equipe esta prevista pra durar
+  ativa           Boolean   @default(true)
+  observacao      String?
+  criadoEm        DateTime  @default(now())
+
+  @@unique([contrato, nome])
+  @@index([ativa])
+}
+
 // Cada planilha importada (a sincronizacao e repetida, nao e mais carga unica).
 model Importacao {
   id             String   @id @default(cuid())
