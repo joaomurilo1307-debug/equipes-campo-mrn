@@ -18,6 +18,7 @@ export type LinhaDaPlanilha = {
   atividade: string;
   cargo: string;
   empresa: string;
+  cliente: string | null;
   nivel: string | null;
   nome: string | null;
   veiculoRef: string | null;
@@ -41,6 +42,7 @@ export function linhasDoResultado(lido: ResultadoImportacao): LinhaDaPlanilha[] 
         atividade: v.atividade || "",
         cargo: v.cargo || "—",
         empresa: v.empresa || "—",
+        cliente: eq?.cliente ?? null,
         nivel: v.nivel ?? null,
         nome: v.nome,
         veiculoRef: v.carroRef ? veiculoPorRef.get(v.carroRef) ?? null : null,
@@ -121,7 +123,7 @@ export async function sincronizarDaPlanilha(tx: Tx, lido: ResultadoImportacao, d
       vagasTocadas.add(alvo.id);
       resumo.semMudanca++;
       // mesmo sem trocar de pessoa, status/observação/veículo podem ter mudado — atualiza a vaga.
-      await tx.vaga.update({ where: { id: alvo.id }, data: { status: linha.status, observacao: linha.observacao, veiculoRef: linha.veiculoRef, nivel: linha.nivel, atividade: linha.atividade } });
+      await tx.vaga.update({ where: { id: alvo.id }, data: { status: linha.status, observacao: linha.observacao, veiculoRef: linha.veiculoRef, nivel: linha.nivel, atividade: linha.atividade, cliente: linha.cliente ?? alvo.cliente } });
     }
 
     // 2a passada: o resto casa pela posição entre as vagas do grupo ainda não usadas.
@@ -132,7 +134,7 @@ export async function sincronizarDaPlanilha(tx: Tx, lido: ResultadoImportacao, d
       if (!vagaExistente) {
         // mais linhas na planilha do que vagas no banco neste grupo: vaga nova.
         const nova = await tx.vaga.create({
-          data: { contrato: linha.contrato, equipe: linha.equipe, atividade: linha.atividade, cargo: linha.cargo, empresa: linha.empresa, nivel: linha.nivel, veiculoRef: linha.veiculoRef, status: linha.status, observacao: linha.observacao },
+          data: { contrato: linha.contrato, equipe: linha.equipe, atividade: linha.atividade, cargo: linha.cargo, empresa: linha.empresa, cliente: linha.cliente, nivel: linha.nivel, veiculoRef: linha.veiculoRef, status: linha.status, observacao: linha.observacao },
         });
         vagasTocadas.add(nova.id);
         resumo.vagaNova++;
@@ -147,7 +149,7 @@ export async function sincronizarDaPlanilha(tx: Tx, lido: ResultadoImportacao, d
       usadasNesteGrupo.add(vagaExistente.id);
       vagasTocadas.add(vagaExistente.id);
       const ocupacaoAtual = vagaExistente.ocupacoes[0] ?? null;
-      await tx.vaga.update({ where: { id: vagaExistente.id }, data: { status: linha.status, observacao: linha.observacao, veiculoRef: linha.veiculoRef, nivel: linha.nivel, atividade: linha.atividade } });
+      await tx.vaga.update({ where: { id: vagaExistente.id }, data: { status: linha.status, observacao: linha.observacao, veiculoRef: linha.veiculoRef, nivel: linha.nivel, atividade: linha.atividade, cliente: linha.cliente ?? vagaExistente.cliente } });
       if (ocupacaoAtual && !linha.nome) {
         // tinha gente, planilha agora não informa nome: fecha (vaga aberta ou sem nome informado).
         await tx.vagaOcupacao.update({ where: { id: ocupacaoAtual.id }, data: { fim: dataReferencia } });
