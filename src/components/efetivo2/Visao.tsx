@@ -13,12 +13,36 @@ export default function Visao() {
   const [de, setDe] = useState(diasAtras(29));
   const [ate, setAte] = useState(hoje());
   const [contratoSel, setContratoSel] = useState<string | null>(null);
+  const [pessoaSel, setPessoaSel] = useState<string | null>(null);
   const { dados, carregando, erro, recarregar } = useDados2(de, ate);
+
+  function selecionarContrato(c: string) {
+    setContratoSel(c);
+    setPessoaSel(null);
+  }
+  function selecionarPessoa(id: string) {
+    setPessoaSel(id);
+    setContratoSel(null);
+  }
 
   const macro = useMemo(() => (dados ? resumoPorContrato(dados) : []), [dados]);
   const comparativoPessoas = useMemo(() => (dados ? resumoPorPessoa(dados) : []), [dados]);
   const linhasDoContrato = useMemo(() => (dados && contratoSel ? pessoasPorContrato(dados).filter((l) => l.contrato === contratoSel) : []), [dados, contratoSel]);
   const colunas = useMemo(() => (dados ? diasEntre(dados.periodo.de, dados.periodo.ate) : []), [dados]);
+  const nomeDaPessoaSel = useMemo(() => dados?.pessoas.find((p) => p.id === pessoaSel)?.nome ?? "", [dados, pessoaSel]);
+  const contratoPorDiaDaPessoa = useMemo(() => {
+    const m = new Map<string, string[]>();
+    if (!dados || !pessoaSel) return m;
+    for (const l of pessoasPorContrato(dados)) {
+      if (l.pessoaId !== pessoaSel) continue;
+      for (const d of l.dias) {
+        const lista = m.get(d) ?? [];
+        if (!lista.includes(l.contrato)) lista.push(l.contrato);
+        m.set(d, lista);
+      }
+    }
+    return m;
+  }, [dados, pessoaSel]);
   const vagasDoContrato = useMemo(() => (dados && contratoSel ? dados.vagas.filter((v) => v.contrato === contratoSel && v.ativa) : []), [dados, contratoSel]);
   const ocupanteAtual = useMemo(() => {
     if (!dados) return new Map<string, string>();
@@ -90,7 +114,7 @@ export default function Visao() {
               </thead>
               <tbody>
                 {macro.map((c) => (
-                  <tr key={c.contrato} className={`cursor-pointer ${contratoSel === c.contrato ? "bg-brand-soft/60" : ""}`} onClick={() => setContratoSel(c.contrato)}>
+                  <tr key={c.contrato} className={`cursor-pointer ${contratoSel === c.contrato ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarContrato(c.contrato)}>
                     <td className="font-medium">{c.contrato}</td>
                     <td className="num text-right">{c.pessoas}</td>
                     <td className="num text-right">{c.pessoaDias}</td>
@@ -103,7 +127,7 @@ export default function Visao() {
           )}
         </Secao>
 
-        <Secao titulo="Comparativo de pessoas" sub="Quem mais trabalhou, em quantos dias, no período.">
+        <Secao titulo="Comparativo de pessoas" sub="Quem mais trabalhou, em quantos dias. Clique numa pessoa para ver os dias dela, contrato por contrato.">
           {comparativoPessoas.length === 0 ? (
             <Vazio titulo="Nada no período" />
           ) : (
@@ -117,7 +141,7 @@ export default function Visao() {
               </thead>
               <tbody>
                 {comparativoPessoas.slice(0, 20).map((p) => (
-                  <tr key={p.pessoaId}>
+                  <tr key={p.pessoaId} className={`cursor-pointer ${pessoaSel === p.pessoaId ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarPessoa(p.pessoaId)}>
                     <td className="whitespace-nowrap font-medium">{p.nome}</td>
                     <td className="text-gray-500">{p.contratos.map((c) => c.contrato).join(", ")}</td>
                     <td className="num text-right">{p.diasTotal}</td>
@@ -184,6 +208,47 @@ export default function Visao() {
                 ))}
               </tbody>
             </table>
+          </Secao>
+        </div>
+      )}
+
+      {pessoaSel && (
+        <div className="mt-5">
+          <Secao
+            titulo={`Dias trabalhados — ${nomeDaPessoaSel}`}
+            sub="Em qual contrato ela esteve em cada dia do período (pessoa pode passar por mais de um contrato)."
+            direita={
+              <button className="btn-ghost btn-sm" onClick={() => setPessoaSel(null)}>
+                Fechar
+              </button>
+            }
+            semPadding
+          >
+            <div className="overflow-x-auto">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    {colunas.map((d) => (
+                      <th key={d} className="text-center !px-1.5">
+                        {fmtDia(d)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    {colunas.map((d) => {
+                      const contratos = contratoPorDiaDaPessoa.get(d) ?? [];
+                      return (
+                        <td key={d} className="!px-1.5 text-center" title={contratos.length ? contratos.join(" + ") : undefined}>
+                          {contratos.length > 0 && <span className="chip-info !text-[10px]">{contratos.length > 1 ? `${contratos.length} ctr.` : contratos[0]}</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </Secao>
         </div>
       )}
