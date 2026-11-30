@@ -4,8 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { dataDe, exigir, registrar } from "@/lib/efetivos/servidor";
 import { dataValida } from "@/lib/efetivos/disponibilidade";
 import { lerPlanilhasEfetivos } from "@/lib/efetivos/combinarPlanilhas";
+import { lerHistorico, type LinhaHistoricoImportada } from "@/lib/efetivos/importarPlanilha";
 import { instanteBrasilia } from "@/lib/efetivos/hoje";
-import { sincronizarDaPlanilha, type ResumoSincronizacao } from "@/lib/efetivos/sincronizarBase";
+import { sincronizarDaPlanilha, sincronizarHistorico, type ResumoSincronizacao } from "@/lib/efetivos/sincronizarBase";
 import { tokenDeCargaValido } from "@/lib/efetivos/token";
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -43,25 +44,54 @@ export async function POST(req: Request) {
   const clienteInformado = String(form?.get("cliente") ?? "").trim() || undefined;
   const dataRef = dataValida(refInformada) ? refInformada : instanteBrasilia().iso;
 
-  let lido;
-  try {
-    lido = lerPlanilhasEfetivos(
-      await Promise.all(arquivos.map(async (f) => Buffer.from(await f.arrayBuffer()))),
-      { anoReferencia: Number(dataRef.slice(0, 4)), cliente: clienteInformado }
-    );
-  } catch (e: any) {
-    return NextResponse.json({ error: e?.message ?? "Não consegui ler a planilha" }, { status: 422 });
+  const buffers = await Promise.all(arquivos.map(async (f) => Buffer.from(await f.arrayBuffer())));
+
+  // formato "Historico" (log de eventos): se algum arquivo tiver essa aba, usa esse caminho — é uma
+  // forma de entrada diferente da planilha semanal do Samuel, pensada pra carga inicial/robusta.
+  let linhasHistorico: LinhaHistoricoImportada[] = [];
+  const avisosHistorico: string[] = [];
+  for (const buf of buffers) {
+    let h;
+    try {
+      h = lerHistorico(buf);
+    } catch (e: any) {
+      return NextResponse.json({ error: e?.message ?? "Não consegui ler a planilha" }, { status: 422 });
+    }
+    if (h) {
+      linhasHistorico = [...linhasHistorico, ...h.linhas];
+      avisosHistorico.push(...h.avisos);
+    }
   }
 
+  let formato: string;
   let capturado: ResumoSincronizacao | null = null;
   try {
-    await prisma.$transaction(
-      async (tx) => {
-        capturado = await sincronizarDaPlanilha(tx, lido, dataDe(dataRef));
-        if (simular) throw new RollbackSimulacao();
-      },
-      { timeout: 90000, maxWait: 15000 }
-    );
+    if (linhasHistorico.length > 0) {
+      formato = "historico";
+      await prisma.$transaction(
+        async (tx) => {
+          capturado = await sincronizarHistorico(tx, linhasHistorico);
+          if (capturado) capturado.avisos = [...avisosHistorico, ...capturado.avisos];
+          if (simular) throw new RollbackSimulacao();
+        },
+        { timeout: 90000, maxWait: 15000 }
+      );
+    } else {
+      let lido;
+      try {
+        lido = lerPlanilhasEfetivos(buffers, { anoReferencia: Number(dataRef.slice(0, 4)), cliente: clienteInformado });
+      } catch (e: any) {
+        return NextResponse.json({ error: e?.message ?? "Não consegui ler a planilha" }, { status: 422 });
+      }
+      formato = lido.formato;
+      await prisma.$transaction(
+        async (tx) => {
+          capturado = await sincronizarDaPlanilha(tx, lido, dataDe(dataRef));
+          if (simular) throw new RollbackSimulacao();
+        },
+        { timeout: 90000, maxWait: 15000 }
+      );
+    }
   } catch (e) {
     if (!(e instanceof RollbackSimulacao)) throw e;
   }
@@ -77,9 +107,9 @@ export async function POST(req: Request) {
       "IMPORTACAO",
       "IMPORTACAO",
       undefined,
-      `Planilha "${nomeDosArquivos}" sincronizada por ${a.nome}: ${resumo.vagaNova} vaga(s) nova(s), ${resumo.vagaEncerrada} encerrada(s), ${resumo.pessoaEntrou} entrada(s), ${resumo.pessoaSaiu} saída(s), ${resumo.pessoaCriada} pessoa(s) nova(s).`
+      `Planilha "${nomeDosArquivos}" (${formato}) sincronizada por ${a.nome}: ${resumo.vagaNova} vaga(s) nova(s), ${resumo.vagaEncerrada} encerrada(s), ${resumo.pessoaEntrou} entrada(s), ${resumo.pessoaSaiu} saída(s), ${resumo.pessoaCriada} pessoa(s) nova(s).`
     );
   }
 
-  return NextResponse.json({ simulacao: simular, formato: lido.formato, dataReferencia: dataRef, ...resumo });
+  return NextResponse.json({ simulacao: simular, formato, dataReferencia: dataRef, ...resumo });
 }
