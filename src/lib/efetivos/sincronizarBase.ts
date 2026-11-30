@@ -65,6 +65,16 @@ function agrupar<T>(itens: T[], chave: (x: T) => string): Map<string, T[]> {
   return m;
 }
 
+/** Para um ajuste manual (fora da importação): acha a pessoa pelo nome (sem acento/caixa) ou cria. */
+export async function encontrarOuCriarPessoa(tx: Tx, nome: string): Promise<{ id: string; criada: boolean }> {
+  const chave = normalizar(nome);
+  const todas = await tx.pessoa.findMany({ select: { id: true, nome: true } });
+  const existente = todas.find((p) => normalizar(p.nome) === chave);
+  if (existente) return { id: existente.id, criada: false };
+  const criada = await tx.pessoa.create({ data: { nome, empresa: null } });
+  return { id: criada.id, criada: true };
+}
+
 export type ResumoSincronizacao = {
   linhas: number;
   semMudanca: number;
