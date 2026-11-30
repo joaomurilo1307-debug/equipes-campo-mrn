@@ -174,6 +174,53 @@ function BlocoNovaVaga({ onCriada }: { onCriada: () => void }) {
   );
 }
 
+function BlocoNovaPessoa({ onCriada }: { onCriada: () => void }) {
+  const [nome, setNome] = useState("");
+  const [empresa, setEmpresa] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function salvar() {
+    if (!nome.trim()) {
+      setErro("Informe o nome.");
+      return;
+    }
+    setEnviando(true);
+    setErro(null);
+    try {
+      const r = await fetch("/api/efetivo2/pessoas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nome, empresa }) });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(j?.error ?? "Não consegui cadastrar");
+      setNome("");
+      setEmpresa("");
+      onCriada();
+    } catch (e: any) {
+      setErro(e?.message ?? "Não consegui cadastrar");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Secao titulo="Nova pessoa" sub="Pré-cadastro de alguém que ainda não tem vaga definida (ex.: contratação recente). Depois é só colocar o nome dela numa vaga.">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block">
+          <span className="label">Nome *</span>
+          <input className="field" value={nome} onChange={(e) => setNome(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className="label">Empresa</span>
+          <input className="field" value={empresa} onChange={(e) => setEmpresa(e.target.value)} placeholder="Opcional" />
+        </label>
+        <button className="btn-primary" disabled={enviando} onClick={salvar}>
+          Cadastrar
+        </button>
+      </div>
+      {erro && <div className="mt-2 text-sm text-bad">{erro}</div>}
+    </Secao>
+  );
+}
+
 export default function Cadastro() {
   const { dados, carregando, erro, recarregar } = useDados2();
   const vagasOrdenadas = useMemo(
@@ -187,11 +234,63 @@ export default function Cadastro() {
     for (const o of dados.ocupacoes) if (o.fim === null) m.set(o.vagaId, pessoaPorId.get(o.pessoaId) ?? "");
     return m;
   }, [dados]);
+  const pessoasComContrato = useMemo(() => {
+    if (!dados) return [];
+    const vagaPorId = new Map(dados.vagas.map((v) => [v.id, v]));
+    const contratosPorPessoa = new Map<string, Set<string>>();
+    for (const o of dados.ocupacoes) {
+      if (o.fim !== null) continue;
+      const vaga = vagaPorId.get(o.vagaId);
+      if (!vaga) continue;
+      if (!contratosPorPessoa.has(o.pessoaId)) contratosPorPessoa.set(o.pessoaId, new Set());
+      contratosPorPessoa.get(o.pessoaId)!.add(vaga.contrato);
+    }
+    return [...dados.pessoas]
+      .map((p) => ({ ...p, contratos: [...(contratosPorPessoa.get(p.id) ?? [])] }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [dados]);
 
   return (
     <div className="space-y-5">
       <CabecalhoPagina titulo="Pessoas e vagas" subtitulo="Importe a planilha do Samuel para atualizar tudo de uma vez, ou cadastre e ajuste uma vaga aqui." />
       <BlocoImportar onImportado={recarregar} />
+      <BlocoNovaPessoa onCriada={recarregar} />
+
+      <Secao titulo={`Pessoas (${pessoasComContrato.length})`} sub="Todo mundo cadastrado e o(s) contrato(s) em que está agora." semPadding>
+        {carregando ? (
+          <div className="p-4 text-sm text-gray-500">Carregando…</div>
+        ) : pessoasComContrato.length === 0 ? (
+          <Vazio titulo="Nenhuma pessoa ainda" texto="Importe a planilha ou cadastre uma pessoa acima." />
+        ) : (
+          <div className="max-h-96 overflow-y-auto">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Nome</th>
+                  <th>Empresa</th>
+                  <th>Contrato(s) atual(is)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pessoasComContrato.map((p) => (
+                  <tr key={p.id}>
+                    <td className="whitespace-nowrap font-medium">{p.nome}</td>
+                    <td className="text-gray-500">{p.empresa ?? "—"}</td>
+                    <td>
+                      {p.contratos.length > 0 ? (
+                        p.contratos.join(", ")
+                      ) : (
+                        <span className="chip-mute">Sem vaga no momento</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Secao>
+
       <BlocoNovaVaga onCriada={recarregar} />
       <Secao titulo="Todas as vagas" sub="Vaga em branco (listrada) = aberta." semPadding>
         {erro && (
