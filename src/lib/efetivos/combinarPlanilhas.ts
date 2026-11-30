@@ -2,7 +2,7 @@
 // Regras: cada linha das planilhas vira UMA posição (nada some, nada duplica); a aba de apoio que se repete nas planilhas
 // vale uma vez; quem aparece na aba de apoio E dentro de uma equipe é a mesma pessoa (fica na equipe, com a nota do apoio);
 // nomes iguais ou parecidos em posições diferentes não são juntados -- ficam marcados para conferir.
-import { CODIGO_RESERVA, lerPlanilhaEfetivos, normalizar, type EquipeImportada, type OpcoesLeitura, type ResultadoImportacao, type VagaImportada, type VeiculoImportado } from "./importarPlanilha";
+import { CODIGO_RESERVA, lerArquivoMultiContrato, lerPlanilhaEfetivos, normalizar, type EquipeImportada, type OpcoesLeitura, type ResultadoImportacao, type VagaImportada, type VeiculoImportado } from "./importarPlanilha";
 import { pontuarNomes, tokensDoNome } from "./cruzarAbas";
 
 const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
@@ -18,15 +18,31 @@ function parecidos(a: string, b: string): number {
   return melhor;
 }
 
-/** Lê uma ou mais planilhas. Várias só se juntam se todas forem do formato por contrato. */
+/**
+ * Lê uma ou mais planilhas. Cada arquivo pode já trazer uma ou várias abas por contrato (Semana 47+:
+ * um arquivo só, uma aba por contrato) — nesse caso lê todas as abas dele. Ao final, se houver mais de
+ * um resultado (de várias abas e/ou vários arquivos), só se juntam se todos forem do formato por
+ * contrato (colunas ATIVIDADE, CONTRATO, EMPRESA, EQUIPE, Cargo / Função, NOME PROFISSIONAIS...).
+ */
 export function lerPlanilhasEfetivos(arquivos: (ArrayBuffer | Uint8Array | Buffer)[], opcoes: OpcoesLeitura = {}): ResultadoImportacao {
   if (arquivos.length === 0) throw new Error("Nenhuma planilha enviada.");
-  const lidos = arquivos.map((a) => lerPlanilhaEfetivos(a, opcoes));
-  if (lidos.length === 1) return lidos[0];
-  if (lidos.some((l) => l.formato !== "contratos")) {
-    throw new Error("Para juntar várias planilhas, todas precisam ser do tipo “uma planilha por contrato” (colunas ATIVIDADE, CONTRATO, EMPRESA, EQUIPE, Cargo / Função, NOME PROFISSIONAIS...).");
+  const avisosDaLeitura: string[] = [];
+  const lidos: ResultadoImportacao[] = [];
+  for (const arquivo of arquivos) {
+    const multi = lerArquivoMultiContrato(arquivo, opcoes);
+    if (multi) {
+      lidos.push(...multi.resultados);
+      avisosDaLeitura.push(...multi.avisos);
+    } else {
+      lidos.push(lerPlanilhaEfetivos(arquivo, opcoes));
+    }
   }
-  return combinarResultados(lidos);
+  if (lidos.length === 1) return { ...lidos[0], avisos: [...avisosDaLeitura, ...lidos[0].avisos] };
+  if (lidos.some((l) => l.formato !== "contratos")) {
+    throw new Error("Para juntar várias planilhas (ou abas), todas precisam ser do tipo “uma planilha por contrato” (colunas ATIVIDADE, CONTRATO, EMPRESA, EQUIPE, Cargo / Função, NOME PROFISSIONAIS...).");
+  }
+  const combinado = combinarResultados(lidos);
+  return { ...combinado, avisos: [...avisosDaLeitura, ...combinado.avisos] };
 }
 
 export function combinarResultados(lidos: ResultadoImportacao[]): ResultadoImportacao {
