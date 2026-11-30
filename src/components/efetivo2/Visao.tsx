@@ -1,15 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CabecalhoPagina, Secao, Vazio } from "@/components/efetivos/ui";
-import { diasEntre, pessoasPorContrato, resumoPorContrato, resumoPorPessoa, useDados2 } from "./dados2";
+import { CabecalhoPagina, Secao, Segmentado, Vazio } from "@/components/efetivos/ui";
+import { diasEntre, pessoasPorContrato, resumoPorContrato, resumoPorMes, resumoPorPessoa, resumoPorSemana, useDados2, type PontoPeriodo } from "./dados2";
 import { LinhaVaga } from "./LinhaVaga";
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 const diasAtras = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 const fmtDia = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-/** Barra horizontal proporcional ao máximo da coluna, com o número ao lado (nunca só a cor). */
+/** Barra horizontal proporcional ao máximo, com o número ao lado (nunca só a cor). */
 function BarraMagnitude({ valor, maximo }: { valor: number; maximo: number }) {
   const pct = maximo > 0 ? Math.max(valor > 0 ? 6 : 0, Math.round((valor / maximo) * 100)) : 0;
   return (
@@ -22,24 +22,39 @@ function BarraMagnitude({ valor, maximo }: { valor: number; maximo: number }) {
   );
 }
 
+/** Gráfico de barras simples (rótulo + barra + número), pra comparar semana a semana ou mês a mês. */
+function GraficoBarras({ pontos, corClara }: { pontos: PontoPeriodo[]; corClara?: boolean }) {
+  const maximo = pontos.reduce((m, p) => Math.max(m, p.pessoaDias), 1);
+  if (pontos.length === 0) return <Vazio titulo="Nada no período" texto="Importe a planilha ou amplie o período." />;
+  return (
+    <div className="space-y-1.5">
+      {pontos.map((p) => (
+        <div key={p.rotulo} className="flex items-center gap-2 text-sm">
+          <span className="w-20 shrink-0 whitespace-nowrap text-[12px] text-gray-500">{p.rotulo}</span>
+          <div className="h-4 flex-1 overflow-hidden rounded bg-gray-100">
+            <div className={`h-full rounded ${corClara ? "bg-accent" : "bg-brand"}`} style={{ width: `${Math.max(p.pessoaDias > 0 ? 3 : 0, Math.round((p.pessoaDias / maximo) * 100))}%` }} />
+          </div>
+          <span className="num w-10 text-right font-medium text-ink">{p.pessoaDias}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type Aba = "contratos" | "pessoas" | "dashboard";
+
 export default function Visao() {
-  const [de, setDe] = useState(diasAtras(29));
+  const [de, setDe] = useState(diasAtras(364));
   const [ate, setAte] = useState(hoje());
+  const [aba, setAba] = useState<Aba>("contratos");
   const [contratoSel, setContratoSel] = useState<string | null>(null);
   const [pessoaSel, setPessoaSel] = useState<string | null>(null);
   const { dados, carregando, erro, recarregar } = useDados2(de, ate);
 
-  function selecionarContrato(c: string) {
-    setContratoSel(c);
-    setPessoaSel(null);
-  }
-  function selecionarPessoa(id: string) {
-    setPessoaSel(id);
-    setContratoSel(null);
-  }
-
   const macro = useMemo(() => (dados ? resumoPorContrato(dados) : []), [dados]);
   const comparativoPessoas = useMemo(() => (dados ? resumoPorPessoa(dados) : []), [dados]);
+  const porSemana = useMemo(() => (dados ? resumoPorSemana(dados).slice(-12) : []), [dados]);
+  const porMes = useMemo(() => (dados ? resumoPorMes(dados) : []), [dados]);
   const linhasDoContrato = useMemo(() => (dados && contratoSel ? pessoasPorContrato(dados).filter((l) => l.contrato === contratoSel) : []), [dados, contratoSel]);
   const colunas = useMemo(() => (dados ? diasEntre(dados.periodo.de, dados.periodo.ate) : []), [dados]);
   const nomeDaPessoaSel = useMemo(() => dados?.pessoas.find((p) => p.id === pessoaSel)?.nome ?? "", [dados, pessoaSel]);
@@ -56,8 +71,6 @@ export default function Visao() {
     }
     return m;
   }, [dados, pessoaSel]);
-  const maxPessoaDias = useMemo(() => macro.reduce((m, c) => Math.max(m, c.pessoaDias), 1), [macro]);
-  const maxDiasPessoa = useMemo(() => comparativoPessoas.reduce((m, p) => Math.max(m, p.diasTotal), 1), [comparativoPessoas]);
   const resumoDaPessoaSel = useMemo(() => {
     if (contratoPorDiaDaPessoa.size === 0) return null;
     const diasPorContrato = new Map<string, number>();
@@ -66,6 +79,8 @@ export default function Visao() {
     }
     return { diasTotal: contratoPorDiaDaPessoa.size, contratos: [...diasPorContrato.entries()].map(([contrato, dias]) => ({ contrato, dias })) };
   }, [contratoPorDiaDaPessoa]);
+  const maxPessoaDias = useMemo(() => macro.reduce((m, c) => Math.max(m, c.pessoaDias), 1), [macro]);
+  const maxDiasPessoa = useMemo(() => comparativoPessoas.reduce((m, p) => Math.max(m, p.diasTotal), 1), [comparativoPessoas]);
   const vagasDoContrato = useMemo(() => (dados && contratoSel ? dados.vagas.filter((v) => v.contrato === contratoSel && v.ativa) : []), [dados, contratoSel]);
   const ocupanteAtual = useMemo(() => {
     if (!dados) return new Map<string, string>();
@@ -85,21 +100,31 @@ export default function Visao() {
     [dados, macro]
   );
 
+  function selecionarContrato(c: string) {
+    setContratoSel(c);
+  }
+  function selecionarPessoa(id: string) {
+    setPessoaSel(id);
+  }
+
   return (
     <div>
       <CabecalhoPagina
         titulo="Visão geral"
         subtitulo="Quem trabalhou em qual contrato, em quais dias — do macro (contratos) para o micro (pessoas e dias)."
         acoes={
-          <div className="flex items-center gap-2 text-sm">
-            <label className="flex items-center gap-1.5">
-              <span className="label">De</span>
-              <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="field !mt-0 !py-1.5" max={ate} />
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span className="label">até</span>
-              <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="field !mt-0 !py-1.5" min={de} max={hoje()} />
-            </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Segmentado valor={aba} opcoes={[{ id: "contratos", rotulo: "Contratos" }, { id: "pessoas", rotulo: "Pessoas" }, { id: "dashboard", rotulo: "Dashboard" }]} onChange={setAba} />
+            <div className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-1.5">
+                <span className="label">De</span>
+                <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="field !mt-0 !py-1.5" max={ate} />
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span className="label">até</span>
+                <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="field !mt-0 !py-1.5" min={de} max={hoje()} />
+              </label>
+            </div>
           </div>
         }
       />
@@ -120,177 +145,206 @@ export default function Visao() {
         ))}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-        <Secao titulo="Contratos" sub="Clique num contrato para ver as pessoas e os dias (micro).">
-          {macro.length === 0 ? (
-            <Vazio titulo="Nada no período" texto="Importe a planilha ou amplie o período acima." />
-          ) : (
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Contrato</th>
-                  <th className="text-right">Pessoas</th>
-                  <th className="text-right">Pessoa-dias</th>
-                  <th className="text-right">Vagas abertas</th>
-                  <th className="text-right">Vagas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {macro.map((c) => (
-                  <tr key={c.contrato} className={`cursor-pointer ${contratoSel === c.contrato ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarContrato(c.contrato)}>
-                    <td className="font-medium">{c.contrato}</td>
-                    <td className="num text-right">{c.pessoas}</td>
-                    <td>
-                      <BarraMagnitude valor={c.pessoaDias} maximo={maxPessoaDias} />
-                    </td>
-                    <td className="num text-right">{c.vagasAbertas > 0 ? <span className="chip-warn">{c.vagasAbertas}</span> : 0}</td>
-                    <td className="num text-right text-gray-500">{c.vagasTotal}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Secao>
-
-        <Secao titulo="Comparativo de pessoas" sub="Quem mais trabalhou, em quantos dias. Clique numa pessoa para ver os dias dela, contrato por contrato.">
-          {comparativoPessoas.length === 0 ? (
-            <Vazio titulo="Nada no período" />
-          ) : (
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Pessoa</th>
-                  <th>Contrato(s)</th>
-                  <th className="text-right">Dias</th>
-                </tr>
-              </thead>
-              <tbody>
-                {comparativoPessoas.slice(0, 20).map((p) => (
-                  <tr key={p.pessoaId} className={`cursor-pointer ${pessoaSel === p.pessoaId ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarPessoa(p.pessoaId)}>
-                    <td className="whitespace-nowrap font-medium">{p.nome}</td>
-                    <td className="text-gray-500">{p.contratos.map((c) => c.contrato).join(", ")}</td>
-                    <td>
-                      <BarraMagnitude valor={p.diasTotal} maximo={maxDiasPessoa} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Secao>
-      </div>
-
-      {contratoSel && (
-        <div className="mt-5 space-y-5">
-          <Secao titulo={`Pessoas e dias — ${contratoSel}`} sub="Cada linha é uma pessoa; cada coluna, um dia do período." direita={<button className="btn-ghost btn-sm" onClick={() => setContratoSel(null)}>Fechar</button>} semPadding>
-            <div className="overflow-x-auto">
+      {aba === "contratos" && (
+        <div className="space-y-5">
+          <Secao titulo="Contratos" sub="Clique num contrato para ver as pessoas e os dias dele, aqui embaixo.">
+            {macro.length === 0 ? (
+              <Vazio titulo="Nada no período" texto="Importe a planilha ou amplie o período acima." />
+            ) : (
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th className="sticky left-0 bg-gray-50">Pessoa</th>
-                    {colunas.map((d) => (
-                      <th key={d} className="text-center !px-1.5">
-                        {fmtDia(d)}
-                      </th>
-                    ))}
+                    <th>Contrato</th>
+                    <th className="text-right">Pessoas</th>
+                    <th>Pessoa-dias</th>
+                    <th className="text-right">Vagas abertas</th>
+                    <th className="text-right">Vagas</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {linhasDoContrato.length === 0 && (
-                    <tr>
-                      <td colSpan={colunas.length + 1} className="text-center text-gray-400">
-                        Sem ninguém registrado neste contrato no período.
+                  {macro.map((c) => (
+                    <tr key={c.contrato} className={`cursor-pointer ${contratoSel === c.contrato ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarContrato(c.contrato)}>
+                      <td className="font-medium">{c.contrato}</td>
+                      <td className="num text-right">{c.pessoas}</td>
+                      <td>
+                        <BarraMagnitude valor={c.pessoaDias} maximo={maxPessoaDias} />
                       </td>
-                    </tr>
-                  )}
-                  {linhasDoContrato.map((l) => (
-                    <tr key={l.pessoaId}>
-                      <td className="sticky left-0 whitespace-nowrap bg-white font-medium">{l.nome}</td>
-                      {colunas.map((d) => (
-                        <td key={d} className="!px-1.5 text-center">
-                          <span className={`inline-block h-3 w-3 rounded-sm ${l.dias.has(d) ? "bg-brand" : "bg-gray-100"}`} title={l.dias.has(d) ? `Trabalhou em ${d}` : undefined} />
-                        </td>
-                      ))}
+                      <td className="num text-right">{c.vagasAbertas > 0 ? <span className="chip-warn">{c.vagasAbertas}</span> : 0}</td>
+                      <td className="num text-right text-gray-500">{c.vagasTotal}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            )}
           </Secao>
 
-          <Secao titulo={`Vagas de ${contratoSel}`} sub="Trocar, adicionar ou retirar uma pessoa sem esperar a próxima importação." semPadding>
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Equipe</th>
-                  <th>Cargo</th>
-                  <th>Empresa</th>
-                  <th>Pessoa</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vagasDoContrato.map((v) => (
-                  <LinhaVaga key={v.id} vaga={v} pessoaAtual={ocupanteAtual.get(v.id) ?? null} onSalvo={recarregar} />
-                ))}
-              </tbody>
-            </table>
-          </Secao>
+          {contratoSel && (
+            <>
+              <Secao
+                titulo={`Pessoas e dias — ${contratoSel}`}
+                sub="Cada linha é uma pessoa; cada coluna, um dia do período."
+                direita={
+                  <button className="btn-ghost btn-sm" onClick={() => setContratoSel(null)}>
+                    Fechar
+                  </button>
+                }
+              >
+                <div className="overflow-x-auto rounded-xl border border-line">
+                  <table className="tbl">
+                    <thead>
+                      <tr>
+                        <th className="sticky left-0 bg-gray-50">Pessoa</th>
+                        {colunas.map((d) => (
+                          <th key={d} className="text-center !px-1.5">
+                            {fmtDia(d)}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {linhasDoContrato.length === 0 && (
+                        <tr>
+                          <td colSpan={colunas.length + 1} className="text-center text-gray-400">
+                            Sem ninguém registrado neste contrato no período.
+                          </td>
+                        </tr>
+                      )}
+                      {linhasDoContrato.map((l) => (
+                        <tr key={l.pessoaId}>
+                          <td className="sticky left-0 whitespace-nowrap bg-white font-medium">{l.nome}</td>
+                          {colunas.map((d) => (
+                            <td key={d} className="!px-1.5 text-center">
+                              <span className={`inline-block h-3 w-3 rounded-sm ${l.dias.has(d) ? "bg-brand" : "bg-gray-100"}`} title={l.dias.has(d) ? `Trabalhou em ${d}` : undefined} />
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Secao>
+
+              <Secao titulo={`Vagas de ${contratoSel}`} sub="Trocar, adicionar ou retirar uma pessoa sem esperar a próxima importação." semPadding>
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>Equipe</th>
+                      <th>Cargo</th>
+                      <th>Empresa</th>
+                      <th>Pessoa</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vagasDoContrato.map((v) => (
+                      <LinhaVaga key={v.id} vaga={v} pessoaAtual={ocupanteAtual.get(v.id) ?? null} onSalvo={recarregar} />
+                    ))}
+                  </tbody>
+                </table>
+              </Secao>
+            </>
+          )}
         </div>
       )}
 
-      {pessoaSel && (
-        <div className="mt-5">
-          <Secao
-            titulo={`Dias trabalhados — ${nomeDaPessoaSel}`}
-            sub="Em qual contrato ela esteve em cada dia do período (pessoa pode passar por mais de um contrato)."
-            direita={
-              <button className="btn-ghost btn-sm" onClick={() => setPessoaSel(null)}>
-                Fechar
-              </button>
-            }
-          >
-            {resumoDaPessoaSel && (
-              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="card px-4 py-3">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Dias trabalhados</div>
-                  <div className="num mt-1 font-display text-2xl font-semibold text-ink">{resumoDaPessoaSel.diasTotal}</div>
-                </div>
-                <div className="card px-4 py-3">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Contratos no período</div>
-                  <div className="num mt-1 font-display text-2xl font-semibold text-ink">{resumoDaPessoaSel.contratos.length}</div>
-                </div>
-                <div className="card px-4 py-3 sm:col-span-1 col-span-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Dias por contrato</div>
-                  <div className="mt-1 text-sm text-gray-700">{resumoDaPessoaSel.contratos.map((c) => `${c.contrato}: ${c.dias}`).join(" · ")}</div>
-                </div>
-              </div>
-            )}
-            <div className="overflow-x-auto rounded-xl border border-line">
+      {aba === "pessoas" && (
+        <div className="space-y-5">
+          <Secao titulo="Comparativo de pessoas" sub="Quem mais trabalhou, em quantos dias. Clique numa pessoa pra ver a trilha dela, aqui embaixo.">
+            {comparativoPessoas.length === 0 ? (
+              <Vazio titulo="Nada no período" />
+            ) : (
               <table className="tbl">
                 <thead>
                   <tr>
-                    {colunas.map((d) => (
-                      <th key={d} className="text-center !px-1.5">
-                        {fmtDia(d)}
-                      </th>
-                    ))}
+                    <th>Pessoa</th>
+                    <th>Contrato(s)</th>
+                    <th>Dias</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    {colunas.map((d) => {
-                      const contratos = contratoPorDiaDaPessoa.get(d) ?? [];
-                      return (
-                        <td key={d} className="!px-1.5 text-center" title={contratos.length ? contratos.join(" + ") : undefined}>
-                          {contratos.length > 0 && <span className="chip-info !text-[10px]">{contratos.length > 1 ? `${contratos.length} ctr.` : contratos[0]}</span>}
-                        </td>
-                      );
-                    })}
-                  </tr>
+                  {comparativoPessoas.map((p) => (
+                    <tr key={p.pessoaId} className={`cursor-pointer ${pessoaSel === p.pessoaId ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarPessoa(p.pessoaId)}>
+                      <td className="whitespace-nowrap font-medium">{p.nome}</td>
+                      <td className="text-gray-500">{p.contratos.map((c) => c.contrato).join(", ")}</td>
+                      <td>
+                        <BarraMagnitude valor={p.diasTotal} maximo={maxDiasPessoa} />
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
-            </div>
+            )}
+          </Secao>
+
+          {pessoaSel && (
+            <Secao
+              titulo={`Dias trabalhados — ${nomeDaPessoaSel}`}
+              sub="Em qual contrato ela esteve em cada dia do período (pessoa pode passar por mais de um contrato)."
+              direita={
+                <button className="btn-ghost btn-sm" onClick={() => setPessoaSel(null)}>
+                  Fechar
+                </button>
+              }
+            >
+              {resumoDaPessoaSel && (
+                <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="card px-4 py-3">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Dias trabalhados</div>
+                    <div className="num mt-1 font-display text-2xl font-semibold text-ink">{resumoDaPessoaSel.diasTotal}</div>
+                  </div>
+                  <div className="card px-4 py-3">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Contratos no período</div>
+                    <div className="num mt-1 font-display text-2xl font-semibold text-ink">{resumoDaPessoaSel.contratos.length}</div>
+                  </div>
+                  <div className="card px-4 py-3 sm:col-span-1 col-span-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Dias por contrato</div>
+                    <div className="mt-1 text-sm text-gray-700">{resumoDaPessoaSel.contratos.map((c) => `${c.contrato}: ${c.dias}`).join(" · ")}</div>
+                  </div>
+                </div>
+              )}
+              <div className="overflow-x-auto rounded-xl border border-line">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      {colunas.map((d) => (
+                        <th key={d} className="text-center !px-1.5">
+                          {fmtDia(d)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      {colunas.map((d) => {
+                        const contratos = contratoPorDiaDaPessoa.get(d) ?? [];
+                        return (
+                          <td key={d} className="!px-1.5 text-center" title={contratos.length ? contratos.join(" + ") : undefined}>
+                            {contratos.length > 0 && <span className="chip-info !text-[10px]">{contratos.length > 1 ? `${contratos.length} ctr.` : contratos[0]}</span>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </Secao>
+          )}
+        </div>
+      )}
+
+      {aba === "dashboard" && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Secao titulo="Pessoa-dias por semana" sub="Últimas semanas do período, pra ver a tendência.">
+            <GraficoBarras pontos={porSemana} />
+          </Secao>
+          <Secao titulo="Pessoa-dias por mês" sub="Comparativo mês a mês dentro do período.">
+            <GraficoBarras pontos={porMes} corClara />
+          </Secao>
+          <Secao titulo="Top contratos" sub="Os que mais tiveram gente trabalhando no período.">
+            <GraficoBarras pontos={macro.slice(0, 8).map((c) => ({ rotulo: c.contrato, pessoaDias: c.pessoaDias }))} />
+          </Secao>
+          <Secao titulo="Top pessoas" sub="Quem mais trabalhou, em dias, no período.">
+            <GraficoBarras pontos={comparativoPessoas.slice(0, 8).map((p) => ({ rotulo: p.nome, pessoaDias: p.diasTotal }))} corClara />
           </Secao>
         </div>
       )}
