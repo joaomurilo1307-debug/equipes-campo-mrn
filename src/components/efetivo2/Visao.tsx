@@ -180,12 +180,12 @@ export default function Visao() {
 
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { rotulo: "Pessoas ativas agora", valor: totais.pessoas },
-          { rotulo: "Contratos no período", valor: totais.contratos },
-          { rotulo: "Vagas abertas", valor: totais.vagasAbertas },
-          { rotulo: "Pessoa-dias no período", valor: totais.pessoaDias },
+          { rotulo: "Pessoas ativas agora", valor: totais.pessoas, cor: "border-l-brand" },
+          { rotulo: "Contratos no período", valor: totais.contratos, cor: "border-l-info" },
+          { rotulo: "Vagas abertas", valor: totais.vagasAbertas, cor: "border-l-warn" },
+          { rotulo: "Pessoa-dias no período", valor: totais.pessoaDias, cor: "border-l-accent" },
         ].map((c) => (
-          <div key={c.rotulo} className="card px-4 py-3">
+          <div key={c.rotulo} className={`card border-l-4 px-4 py-3 transition-shadow hover:shadow-md ${c.cor}`}>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{c.rotulo}</div>
             <div className="num mt-1 font-display text-2xl font-semibold text-ink">{carregando ? "…" : c.valor}</div>
           </div>
@@ -210,7 +210,7 @@ export default function Visao() {
                 </thead>
                 <tbody>
                   {macro.map((c) => (
-                    <tr key={c.contrato} className={`cursor-pointer ${contratoSel === c.contrato ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarContrato(c.contrato)}>
+                    <tr key={c.contrato} className={`cursor-pointer transition-colors hover:bg-brand-soft/30 ${contratoSel === c.contrato ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarContrato(c.contrato)}>
                       <td className="font-medium">{c.contrato}</td>
                       <td className="num text-right">{c.pessoas}</td>
                       <td>
@@ -310,7 +310,7 @@ export default function Visao() {
                 </thead>
                 <tbody>
                   {comparativoPessoas.map((p) => (
-                    <tr key={p.pessoaId} className={`cursor-pointer ${pessoaSel === p.pessoaId ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarPessoa(p.pessoaId)}>
+                    <tr key={p.pessoaId} className={`cursor-pointer transition-colors hover:bg-brand-soft/30 ${pessoaSel === p.pessoaId ? "bg-brand-soft/60" : ""}`} onClick={() => selecionarPessoa(p.pessoaId)}>
                       <td className="whitespace-nowrap font-medium">{p.nome}</td>
                       <td className="text-gray-500">{p.contratos.map((c) => c.contrato).join(", ")}</td>
                       <td>
